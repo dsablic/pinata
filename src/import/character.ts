@@ -15,16 +15,18 @@ import type { Camera } from '../raster/camera.ts'
 import { turnToWorld } from '../world/yaw.ts'
 import { bonesOf, cutParts, layerOf, widthsOf } from './cut.ts'
 import { figuresOf } from './figures.ts'
-import { fitJoints, fittedPackage, groundUnder, restPixel, swappedSides, worstHeight, yawOf } from './fit.ts'
+import { facingOf, fitJoints, fittedPackage, groundUnder, restPixel, swappedSides, worstHeight, yawOf } from './fit.ts'
 import type { Joints, Placed, Views } from './fit.ts'
-import { recoloured } from './convert.ts'
+import { LINE_LIGHTNESS, recoloured } from './convert.ts'
 import { conversionOf, DEFAULT_HEIGHT } from './conversion.ts'
 import type { Conversion } from './conversion.ts'
+import { guideOf } from './guides.ts'
+import type { Guide } from './guides.ts'
 import { fillHidden, keyOf, lineOf, pointOf } from './hidden.ts'
 import type { Filled } from './hidden.ts'
-import { MOST_HEIGHT_GAP, normalise } from './normalise.ts'
+import { MOST_HEIGHT_GAP, normalise, OTHER_HEIGHT } from './normalise.ts'
 import type { Normalised, NormalisedView, Source } from './normalise.ts'
-import { coloursIn, paletteOf } from './palette.ts'
+import { coloursIn, okLab, paletteOf } from './palette.ts'
 import type { Marks, MarkedView, Point } from './points.ts'
 import { medianOf } from './samples.ts'
 
@@ -38,6 +40,8 @@ export type Imported = {
   normalised: Normalised
   hidden: Hidden[]
   copied: Partial<Record<ViewName, ViewName>>
+  guides: Partial<Record<ViewName, Guide>>
+  redraw: Marks
   roundTrip: RoundTrip[]
   misfit: { joint: string, view: string, pixels: number }
 }
@@ -113,6 +117,11 @@ function edgesOf (image: Image): Map<number, number> {
   return counts
 }
 
+function outlineOf (counts: Map<number, number>): number {
+  const dark = new Map([...counts].filter(([rgb]) => okLab(rgb)[0] <= LINE_LIGHTNESS))
+  return commonest(dark.size > 0 ? dark : counts)
+}
+
 function commonest (counts: Map<number, number>): number {
   return [...counts].reduce((best, one) => one[1] > best[1] ? one : best)[0]
 }
@@ -121,7 +130,8 @@ function linesOf (arts: Art[], letters: Map<number, string>): string[] {
   const edges = arts.map(({ image }) => edgesOf(image))
   const counts = new Map<number, number>()
   for (const [rgb, count] of edges.flatMap(edge => [...edge])) counts.set(rgb, (counts.get(rgb) ?? 0) + count)
-  const outline = commonest(counts)
+  const outline = outlineOf(counts)
+  if (okLab(outline)[0] > LINE_LIGHTNESS) return []
   const isLine = lineOf(outline)
   const drawn = [...counts].reduce((sum, [rgb, count]) => isLine(rgb) ? sum + count : sum, 0)
   if (drawn < OUTLINED_SHARE * [...counts.values()].reduce((sum, count) => sum + count, 0)) return []
@@ -145,7 +155,7 @@ function cutView (view: ViewName, art: Art, joints: Joints, letters: Map<number,
   const colours = new Map(keys.map((key, i) => [key, getPixel(image, i % image.width, Math.floor(i / image.width))]))
   const local = (p: Point): Point => [p[0] - centre, p[1] - ground]
   const placed = all.map(bone => ({ ...bone, a: local(bone.a), b: local(bone.b) }))
-  const filled = fillHidden(cutParts(image, all), colours, placed, view, keys, commonest(edgesOf(image)))
+  const filled = fillHidden(cutParts(image, all), colours, placed, view, keys, outlineOf(edgesOf(image)))
   const sprites = filled.map((part): [string, SkinPart] => {
     const { a, b } = parts.find(({ name }) => name === part.name) as { a: string, b: string }
     const pivots = [local(fitted[a]), local(fitted[b])]
@@ -178,8 +188,7 @@ function otherSide<T> (named: Record<string, T>): Record<string, T> {
 }
 
 function seenFrom (cut: CutView, from: ViewName, view: ViewName): CutView {
-  const facing = (name: ViewName): number => Math.sign(SIDE - VIEWS.indexOf(name))
-  if (facing(from) * facing(view) !== -1) return cut
+  if (facingOf(from) * facingOf(view) !== -1) return cut
   return { ...cut, parts: otherSide(cut.parts), joints: otherSide(cut.joints) }
 }
 
@@ -301,6 +310,29 @@ function sized (marks: Marks, normalised: Normalised): { normalised: Normalised,
   }
 }
 
+export const guideName = (view: string): string => `guide-${view}.png`
+
+function heightsCompared (views: NormalisedView[], arts: Map<ViewName, Art>): NormalisedView[] {
+  const tall = (name: string): number => (arts.get(name as ViewName) as Art).tall
+  return views.map(view => {
+    const others = views.filter(({ name }) => name !== view.name).map(({ name }) => tall(name))
+    const shared = medianOf(others)
+    const own = tall(view.name)
+    const off = others.length > 0 && Math.abs(own - shared) > MOST_HEIGHT_GAP * shared
+    const problems = view.problems.filter(problem => !problem.includes(OTHER_HEIGHT))
+    return { ...view, problems: off ? [...problems, `is ${own} px tall ${OTHER_HEIGHT} ${shared} px`] : problems }
+  })
+}
+
+type Guides = Partial<Record<ViewName, Guide>>
+
+function redrawOf (marks: Marks, arts: Map<ViewName, Art>, guides: Guides, given: Record<string, number>): Marks {
+  const own = Object.keys(given).length > 0 ? { widths: given } : {}
+  const drawn = [...arts].map(([view, { placed: { points } }]) => [view, { image: `${view}.png`, points, ...own }])
+  const guided = Object.entries(guides).map(([view, { points }]) => [view, { image: guideName(view), points, ...own }])
+  return { name: marks.name, views: Object.fromEntries([...drawn, ...guided]) }
+}
+
 export function importCharacter (marks: Marks, images: Source[]): Imported {
   const { normalised, conversion } = sized(marks, normalise(images, { colours: MAX_DRAWN_COLOURS }))
   const drawn = VIEWS.filter(view => marks.views[view] !== undefined)
@@ -327,6 +359,14 @@ export function importCharacter (marks: Marks, images: Source[]): Imported {
   const palette = Object.fromEntries([...letters].map(([rgb, key]) => [key, `#${rgb.toString(16).padStart(6, '0')}`]))
   const lines = linesOf([...arts.values()], letters)
   const outlined = lines.length > 0 ? { lines } : {}
+  const rgbOf = new Map([...letters].map(([rgb, key]) => [key, rgb]))
+  const guides = Object.fromEntries(missing.map((view): [ViewName, Guide] => {
+    const from = copied[view]
+    const at = Object.fromEntries(Object.keys(joints).map(joint => [joint, restPixel(joints, joint, view)]))
+    const { parts, joints: drawnAt } = cuts.get(from) as CutView
+    const source = { view: from, parts, joints: drawnAt, colours: rgbOf }
+    return [view, guideOf(view, { joints: at, widths, source, outline: rgbOf.get(lines[0]) })]
+  }))
   const file = { name: marks.name, asDrawn: true, arms: ARMS, ...outlined, palette, views: skinViews }
   const mannequin = files['mannequin.json'] as Mannequin
   const skin = refuseUnloadable(file, mannequin)
@@ -335,9 +375,11 @@ export function importCharacter (marks: Marks, images: Source[]): Imported {
   return {
     files: { ...files, 'skin.json': file },
     views: Object.fromEntries([...arts].map(([view, { image }]) => [view, image])),
-    normalised,
+    normalised: { ...normalised, views: heightsCompared(normalised.views, arts) },
     hidden: [...cuts.values()].flatMap(cut => cut.hidden),
     copied,
+    guides,
+    redraw: redrawOf(marks, arts, guides, Object.fromEntries(given)),
     conversion,
     look,
     roundTrip: [...arts].map(([view, art]) => ({ view, changed: changedShare(art, restImage(look, view, box), box) })),

@@ -22,6 +22,10 @@ const PRECISION = 1e4
 
 export const camera = pageCamera(SPRITE_PER_METRE)
 
+export function facingOf (view: ViewName): number {
+  return Math.sign(VIEWS.indexOf('side') - VIEWS.indexOf(view))
+}
+
 export function yawOf (view: ViewName): number {
   return VIEWS.indexOf(view) * SECTOR
 }

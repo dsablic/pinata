@@ -47,7 +47,7 @@ function nearestColour (own: Pixels, inside: Point[], [x, y]: Point): number {
   return best
 }
 
-function besideOf (key: string): string[] {
+export function besideOf (key: string): string[] {
   const [x, y] = pointOf(key)
   return [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => keyOf(x + dx, y + dy))
 }

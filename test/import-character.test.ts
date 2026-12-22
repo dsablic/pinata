@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -14,6 +14,7 @@ import type { Imported } from '../src/import/character.ts'
 import { bonesOf, cutParts, widthsOf } from '../src/import/cut.ts'
 import { figuresOf } from '../src/import/figures.ts'
 import { camera } from '../src/import/fit.ts'
+import type { Guide } from '../src/import/guides.ts'
 import { validateMarks } from '../src/import/points.ts'
 import type { Marks, Point } from '../src/import/points.ts'
 import { add, sub } from '../src/math/vec.ts'
@@ -410,6 +411,113 @@ test('a thin part that disappears is named, and a detached piece stays', () => {
   assert.equal(getPixel(image, x, y), 0x808080)
 })
 
+function silhouette (image: Image, [cx]: Point): Set<string> {
+  const { bottom } = boxOf([image]) as Box
+  const cells = Array.from({ length: image.width * image.height }, (_, i) => {
+    return [i % image.width, Math.floor(i / image.width)]
+  })
+  const drawnCells = cells.filter(([x, y]) => getPixel(image, x, y) !== TRANSPARENT)
+  return new Set(drawnCells.map(([x, y]) => `${x - cx},${y - bottom}`))
+}
+
+function overlap (a: Set<string>, b: Set<string>): number {
+  const both = [...a].filter(key => b.has(key)).length
+  return both / (a.size + b.size - both)
+}
+
+test('a view guide is nearer to the real view than the drawn view is', () => {
+  const rogue = standingViews('rogue')
+  const { guides } = importCharacter(marksOf(rogue.slice(0, 1)), rogue.slice(0, 1))
+  const [front, , side] = rogue.map(({ image, points }) => silhouette(image, points.pelvis))
+  const { image, points } = guides.side as Guide
+  assert.ok(overlap(silhouette(image, points.pelvis), side) > overlap(front, side) + 0.15)
+})
+
+test('a front guide for a back view keeps the outline, mirrored, without the face', () => {
+  const [x, y] = KNIGHT[0].points.headTop.map(v => 12 * v)
+  const art = edited(illustrated(KNIGHT[0]), image => bar(image, x, y + 40, 190, 70, 0xf0c090))
+  const { guides, normalised, redraw } = importCharacter(marksOf([art]), [art])
+  const { image, points } = guides.back as Guide
+  const mirrored = [...silhouette(image, points.pelvis)].map(key => key.replace(/^-?\d+/, x => String(-Number(x))))
+  const drawnFront = silhouette(normalised.views[0].image, redraw.views.front!.points.pelvis)
+  assert.ok(overlap(new Set(mirrored), drawnFront) > 0.95)
+  assert.ok(!rowsOf(image).join().split(',').includes(String(EYE)))
+})
+
+type Ran = { code: number, said: string, marks: Marks }
+
+function importedInto (dir: string, file: string, out: string): Ran {
+  const said: string[] = []
+  const io = { out: (line: string) => said.push(line), err: (line: string) => said.push(line) }
+  const code = runImport([join(dir, file), join(dir, out)], io, name => `pinata ${name}`)
+  const points = join(dir, out, 'inputs', 'points.json')
+  const marks = code === 2 ? { name: '', views: {} } : JSON.parse(readFileSync(points, 'utf8'))
+  return { code, said: said.join('\n'), marks }
+}
+
+function inFolder (marks: Marks, views: Standing[], use: (dir: string) => void): void {
+  const dir = mkdtempSync(join(tmpdir(), 'pinata-import-'))
+  try {
+    for (const { name, image } of views) writeFileSync(join(dir, `${name}.png`), encodePng(image))
+    writeFileSync(join(dir, 'points.json'), JSON.stringify(marks))
+    use(dir)
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
+}
+
+test('unpainted guides import by the same command, keeping the drawn views and the given widths', () => {
+  const [front, , , , back] = standingViews('rogue')
+  const { points: { handR: [x, y] } } = KNIGHT[0]
+  const armed = edited(KNIGHT[0], image => bar(image, x, 0, 2, y))
+  const [tall] = standingViews('knight', 63)
+  const cases: [string, Standing[]][] = [
+    ['front', [front]],
+    ['back without feet', [back]],
+    ['three-quarter', standingViews('knight', 62).slice(3, 4)],
+    ['toes high over the ground', standingViews('knight', 56).slice(1, 2)],
+    ['leaning hat', standingViews('wizard').slice(0, 1)],
+    ['staff over the head', [armed]],
+    ['64 px tall', [tall]]
+  ]
+  for (const [name, views] of cases) {
+    const marks = marksOf(views)
+    for (const marked of Object.values(marks.views)) marked.widths = { torso: 14 }
+    inFolder(marks, views, dir => {
+      const first = importedInto(dir, 'points.json', 'one')
+      assert.equal(first.code, 0, `${name}: ${first.said}`)
+      assert.deepEqual(Object.values(first.marks.views).map(({ widths }) => widths), Array(5).fill({ torso: 14 }))
+      const second = importedInto(join(dir, 'one', 'inputs'), 'points.json', 'two')
+      assert.equal(second.code, 0, `${name}: ${second.said}`)
+      assert.doesNotMatch(second.said, /converted|is missing/, name)
+      const read = (folder: string): Buffer => readFileSync(join(folder, 'inputs', `${views[0].name}.png`))
+      assert.deepEqual(read(join(dir, 'one', 'inputs', 'two')), read(join(dir, 'one')), name)
+    })
+  }
+})
+
+test('a feature on one side of the body stays on that side in the guides', () => {
+  const HORN = 0x30c0c0
+  const [x, y] = KNIGHT[0].points.headTop
+  const horned = edited(KNIGHT[0], image => bar(image, x - 14, y + 4, 10, 6, HORN))
+  const { guides } = importCharacter(marksOf([horned]), [horned])
+  const sideOf = ({ image, points }: Guide): number => {
+    const reach = [...silhouette(image, points.headTop)].map(key => Number(key.split(',')[0]))
+    return Math.sign(Math.max(...reach) + Math.min(...reach))
+  }
+  const { frontSide, backSide, back } = guides as Record<string, Guide>
+  assert.deepEqual([frontSide, backSide, back].map(sideOf), [-1, 1, 1])
+})
+
+test('a large coloured weapon does not give the outline its colour', () => {
+  const [x] = KNIGHT[0].points.handR
+  const armed = edited(KNIGHT[0], image => {
+    for (const dx of [0, 3, 6, 9, 12]) bar(image, x - 14 + dx, 0, 2, image.height - 4, 0xc08040)
+  })
+  const lines = ({ look: { skin: { skin } } }: Imported): string[] => (skin.lines ?? []).map(key => skin.palette[key])
+  assert.ok(!lines(importCharacter(marksOf([armed]), [armed])).includes('#c08040'))
+})
+
 test('a view copied to the other side of the body has the limbs on their own sides', () => {
   for (const view of KNIGHT.slice(0, 2)) {
     const { look } = importCharacter(marksOf([view]), [view])
@@ -458,17 +566,10 @@ test('a points file names the joint that is unknown, unmarked or malformed', () 
 })
 
 test('pinata import writes a package that loads, and never into a folder in use', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'pinata-import-'))
-  try {
-    for (const { name, image } of KNIGHT) writeFileSync(join(dir, `${name}.png`), encodePng(image))
-    writeFileSync(join(dir, 'points.json'), JSON.stringify(marksOf(KNIGHT)))
-    const said: string[] = []
-    const io = { out: (line: string) => said.push(line), err: (line: string) => said.push(line) }
-    const run = (): number => runImport([join(dir, 'points.json'), join(dir, 'out')], io, name => `pinata ${name}`)
-    assert.equal(run(), 0, said.join('\n'))
+  inFolder(marksOf(KNIGHT), KNIGHT, dir => {
+    const { code, said } = importedInto(dir, 'points.json', 'out')
+    assert.equal(code, 0, said)
     assert.deepEqual(loadCharacter(join(dir, 'out')).errors, [])
-    assert.equal(run(), 2)
-  } finally {
-    rmSync(dir, { recursive: true })
-  }
+    assert.equal(importedInto(dir, 'points.json', 'out').code, 2)
+  })
 })

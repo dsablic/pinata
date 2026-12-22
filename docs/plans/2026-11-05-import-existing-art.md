@@ -118,4 +118,7 @@ side and back standing frames, with the points marked by an agent:
 - An independent review of the conversion reproduced ten defects, among them a crash on art just under the wanted
   height, views left at two heights, thin outlines broken up and losses that went unnamed. They are fixed and tested.
 
-Open in batch A: the view guides, and the cut on a CC0 sprite and an image-model character.
+- `import` writes a guide for each missing view and a points file for all five. From one front view the unpainted guides
+  import with no pixel differing, on both LPC characters and the CC0 illustration.
+
+Open in batch A: the cut on a CC0 sprite and an image-model character.

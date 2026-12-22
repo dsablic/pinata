@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { formatErrors } from '../formats/validate.ts'
-import { importCharacter } from '../import/character.ts'
+import { guideName, importCharacter } from '../import/character.ts'
 import type { Imported } from '../import/character.ts'
 import type { Conversion } from '../import/conversion.ts'
 import { validateMarks } from '../import/points.ts'
@@ -53,6 +53,7 @@ function summaryOf (imported: Imported): { lines: string[], ok: boolean } {
       `pixels differ at rest (at most ${100 * MOST_CHANGED}%)`
   })
   const reduced = normalised.coloursFound > normalised.palette.length ? ` of ${normalised.coloursFound}` : ''
+  const crowded = reduced === '' ? '' : ': some were merged; paint every view with the same colours'
   const fit = misfit.pixels <= MOST_MISFIT_PX
     ? []
     : [`note: the views disagree by ${misfit.pixels} px on the height of ${misfit.joint} (worst in ${misfit.view}); ` +
@@ -64,9 +65,12 @@ function summaryOf (imported: Imported): { lines: string[], ok: boolean } {
       ...(conversion === undefined ? [] : conversionLines(conversion)),
       ...notes,
       ...trips,
-      `palette: ${normalised.palette.length}${reduced} colours; height: ${normalised.height} px`,
+      `palette: ${normalised.palette.length}${reduced} colours${crowded}; height: ${normalised.height} px`,
       ...fit,
-      ...Object.entries(copied).map(([view, from]) => `to draw: view ${view} is missing and uses ${from}'s parts`),
+      ...Object.entries(copied).map(([view, from]) => {
+        return `to draw: view ${view} is missing and uses ${from}'s parts: paint over inputs/${guideName(view)}`
+      }),
+      ...(Object.keys(copied).length === 0 ? [] : ['then import inputs/points.json into a new directory']),
       ...hidden.map(({ view, part, invented, seen }) => {
         return `to draw: ${view} ${part}: ${invented} hidden px filled in, ${seen} px seen` +
           (seen === 0 ? ': the art does not show it here' : '')
@@ -116,6 +120,10 @@ export function runImport (argv: string[], io: Io, invoke: Invoke): number {
     }
     if (imported.conversion !== undefined) {
       writeOutput(join(out, 'inputs', 'comparison.png'), encodePng(comparisonOf(imported.conversion)))
+    }
+    writeOutput(join(out, 'inputs', 'points.json'), `${JSON.stringify(imported.redraw, null, 2)}\n`)
+    for (const [view, { image }] of Object.entries(imported.guides)) {
+      writeOutput(join(out, 'inputs', guideName(view)), encodePng(image))
     }
     const { lines, ok } = summaryOf(imported)
     const summary = lines.join('\n')

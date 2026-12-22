@@ -2054,6 +2054,27 @@ runs the first step alone: images of one character in, one pixel per art pixel o
   The least size counts against the body (0.35 of a pixel at 64 px), not the chosen height: otherwise the smaller the
   height, the fewer losses are named.
 
+### `guides.ts`
+
+- A guide puts each part's region where the fitted rig has it in the missing view, near parts over far ones, in bands
+  of the source part's colours. A band takes the commonest colour over three rows, without outline, so eyes and brows
+  leave no trace. It shows place, size and colour, not a finished drawing.
+- The torso narrows by the turn (its depth is taken as 0.65 of its breadth); the head keeps its width.
+- Between front and back the art's own outline is mirrored instead, with its pixels kept except on the head: the two
+  outlines are nearly one shape (overlap with the real back views 0.81 to 0.88, against 0.73 to 0.87 from the rig).
+- From one front view the guides overlap the real side views by 0.55 to 0.80 on six characters. Weapons, capes and
+  robes are what they miss, since the rig has no part for them.
+- Turned from front or back to a view on the other side, the head and torso are mirrored, so a feature on one side of
+  the body stays on that side.
+- The head hangs from its top, and a neck under everything joins it to the chest: views that mark the neck at different
+  heights would otherwise shorten the body or leave the head afloat. A part the art never shows takes the colours of
+  its counterpart or its limb.
+- `inputs/points.json` marks all five views, so the painted guides are imported by the same command as any art, and must
+  import unpainted. So every joint is moved onto the drawn shape, a toe stays near enough to the ground for its sole to
+  be found, and the file carries the given widths.
+- The importer compares the views' heights on the marked bodies, not the whole figures, which differ by what the
+  character holds up.
+
 ### `points.ts`
 
 - Every joint must be marked in at least one view, since a guessed joint cuts the art in the wrong place unnoticed. The

@@ -96,7 +96,11 @@ images and marks the joints in pixels of each image:
 - `roundTrip` compares the character at rest with the art and must pass. It says nothing about where the parts were
   cut: look at `pinata render` or an export for that. The `to draw` lines name what the art did not
   show: the filled-in pixels under other parts, and the missing views, which start as copies of the nearest one. Edit
-  them in `skin.json`.
+  the filled-in pixels in `skin.json`.
+- For each missing view there is a guide, `inputs/guide-<view>.png`: the fitted body turned to that view, in the art's
+  colours and at its size. Paint the view over it, on the same canvas, with the feet and joints where they are and in
+  the colours the art has (all views share 32), then import `inputs/points.json` into a new directory; it already names
+  every view and its joints.
 - The skin is `"asDrawn": true`: each sprite is kept as it stands in its view, with pivots at its two joints, up to 32
   colours and no outline added. A sprite without `pivotB` never turns (the head). A view's `joints` say where the art
   shows each joint, in pixels from the middle of the ground, x to the right and y down.

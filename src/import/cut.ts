@@ -2,6 +2,7 @@ import type { Part } from '../formats/mannequin.ts'
 import type { ViewName } from '../formats/skin.ts'
 import { getPixel, TRANSPARENT } from '../image.ts'
 import type { Image } from '../image.ts'
+import { ARM_LAYERS, NEAR_ARM_LAYER } from '../style/skins.ts'
 import { okLab } from './palette.ts'
 import type { Point } from './points.ts'
 
@@ -65,6 +66,36 @@ function settleThreads (owner: Int16Array, width: number): void {
   }
 }
 
+function settleIslands (image: Image, owner: Int16Array, bones: Bone[]): void {
+  const { width } = image
+  const beside = (at: number): number[] => [at - 1, at + 1, at - width, at + width]
+  const seen = new Uint8Array(owner.length)
+  const flood = (from: number[], index: number): number[] => {
+    const found = from.filter(at => owner[at] === index && seen[at] === 0)
+    for (const at of found) seen[at] = 1
+    for (const at of found) {
+      for (const next of beside(at)) {
+        if (owner[next] !== index || seen[next] === 1) continue
+        seen[next] = 1
+        found.push(next)
+      }
+    }
+    return found
+  }
+  bones.forEach(({ a, b }, index) => flood(line(a, b).map(([x, y]) => y * width + x), index))
+  for (const start of owner.keys()) {
+    const index = owner[start]
+    if (index < 0 || seen[start] === 1) continue
+    const island = flood([start], index)
+    const votes = new Map<number, number>()
+    for (const other of island.flatMap(beside).map(at => owner[at] ?? -1)) {
+      if (other >= 0 && other !== index) votes.set(other, (votes.get(other) ?? 0) + 1)
+    }
+    const [best] = [...votes].sort((p, q) => q[1] - p[1])
+    if (best !== undefined) for (const at of island) owner[at] = best[0]
+  }
+}
+
 function joinDetached (image: Image, owner: Int16Array): void {
   const { width } = image
   const owned = [...owner.keys()].filter(at => owner[at] >= 0)
@@ -116,6 +147,7 @@ export function cutParts (image: Image, bones: Bone[]): Owned {
     }
   }
   settleThreads(owner, width)
+  settleIslands(image, owner, bones)
   joinDetached(image, owner)
   const owned: Owned = new Map(bones.map(({ name }) => [name, new Set<number>()]))
   owner.forEach((index, at) => {
@@ -136,5 +168,5 @@ export function layerOf (part: string, view: ViewName): number {
   const base = LAYERS[part.slice(0, -1)] ?? 0
   const near = NEAR_IN[view] === undefined || side === NEAR_IN[view]
   const arm = /Arm|arm/.test(part)
-  return base + (arm ? (near ? 10 : -30) : near ? -10 : -20)
+  return base + (arm ? (near ? NEAR_ARM_LAYER : NEAR_ARM_LAYER - ARM_LAYERS) : near ? -10 : -20)
 }

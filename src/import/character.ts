@@ -39,6 +39,9 @@ export type Imported = {
 const KEYS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
 const SIDE = VIEWS.indexOf('side')
 const SOLE_REACH = 3
+const ARMS = ['L', 'R'].map(side => {
+  return { root: `shoulder${side}`, body: 'chest', carries: [`elbow${side}`, `wrist${side}`, `hand${side}`] }
+})
 const SOLE_SHARE = 0.1
 const UPRIGHT = 'head'
 
@@ -232,7 +235,7 @@ export function importCharacter (marks: Marks, images: Source[]): Imported {
     return [view, { parts: layered(parts, view), joints: drawnAt }]
   }))
   const palette = Object.fromEntries([...letters].map(([rgb, key]) => [key, `#${rgb.toString(16).padStart(6, '0')}`]))
-  const file = { name: marks.name, asDrawn: true, palette, views: skinViews }
+  const file = { name: marks.name, asDrawn: true, arms: ARMS, palette, views: skinViews }
   const mannequin = files['mannequin.json'] as Mannequin
   const skin = refuseUnloadable(file, mannequin)
   const look: Skinned = { mannequin, style: files['style.json'] as Skinned['style'], skin: { skin, mannequin } }

@@ -1,11 +1,15 @@
 import type { ViewName } from '../formats/skin.ts'
 import { layerOf } from './cut.ts'
 import type { Bone, Owned } from './cut.ts'
+import { okLab } from './palette.ts'
 import type { Point } from './points.ts'
 
 export type Pixels = Map<string, number>
 export type Filled = { name: string, own: Pixels, invented: Pixels }
 
+type IsLine = (rgb: number | undefined) => boolean
+
+const LINE_LIGHTNESS = 0.05
 const LEAST_SEEN_SHARE = 0.5
 const WHOLE = ['torso', 'head']
 
@@ -48,16 +52,18 @@ function besideOf (key: string): string[] {
   return [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => keyOf(x + dx, y + dy))
 }
 
-function insideOf (own: Pixels, outline: number): Point[] {
+function insideOf (own: Pixels, isLine: IsLine): Point[] {
   const all = [...own.keys()].map(pointOf)
   const inner = all.filter(at => besideOf(keyOf(...at)).every(key => own.has(key)))
-  const plain = all.filter(at => own.get(keyOf(...at)) !== outline)
-  return [inner.filter(at => own.get(keyOf(...at)) !== outline), plain, all].find(some => some.length > 0) ?? all
+  const plain = all.filter(at => !isLine(own.get(keyOf(...at))))
+  return [inner.filter(at => !isLine(own.get(keyOf(...at)))), plain, all].find(some => some.length > 0) ?? all
 }
 
 export function fillHidden (
   owned: Owned, colours: Pixels, bones: Bone[], view: ViewName, keys: string[], outline: number
 ): Filled[] {
+  const darkest = okLab(outline)[0] + LINE_LIGHTNESS
+  const isLine: IsLine = rgb => rgb !== undefined && okLab(rgb)[0] <= darkest
   const above = new Map<string, number>()
   for (const [name, pixels] of owned) for (const at of pixels) above.set(keys[at], layerOf(name, view))
   const ownOf = (name: string): Pixels => {
@@ -78,13 +84,19 @@ export function fillHidden (
       }
     }
     if (own.size === 0) return { name, own, invented }
-    const inside = insideOf(own, outline)
+    const inside = insideOf(own, isLine)
     const candidates = WHOLE.includes(name) ? rowSpans(own) : [...disc(a, width / 2), ...disc(b, width / 2)]
     for (const at of candidates) {
       const key = keyOf(...at)
       if (isCovered(key) && !invented.has(key)) invented.set(key, nearestColour(own, inside, at))
     }
+    const colourAt = (key: string): number | undefined => own.get(key) ?? invented.get(key)
+    const buried = [...invented].filter(([key, rgb]) => {
+      return isLine(rgb) && besideOf(key).every(next => colourAt(next) !== undefined)
+    })
+    for (const [key] of buried) invented.set(key, nearestColour(own, inside, pointOf(key)))
     for (const key of [...own.keys(), ...invented.keys()]) {
+      if (isLine(colourAt(key))) continue
       for (const next of besideOf(key)) if (isCovered(next) && !invented.has(next)) invented.set(next, outline)
     }
     return { name, own, invented }

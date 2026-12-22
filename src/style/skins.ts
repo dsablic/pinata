@@ -59,6 +59,10 @@ export const ANGLE_STEP = Math.PI / 8
 export const CLEAN_STEP = Math.PI / 16
 const HYSTERESIS = 0.25
 const LEAST_TURNING_BONE_PX = 1.5
+const CROSSING = 0.05
+const CROSSING_BACK = 0.02
+export const NEAR_ARM_LAYER = 10
+export const ARM_LAYERS = 40
 const SNAP = 1e-9
 const SECTOR_ANGLE = Math.PI / 4
 const REST_YAW = Math.PI / 2
@@ -192,12 +196,45 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
   const { parts, joints } = (o.skin.views as NonNullable<Skin['views']>)[choice.view]
   const yaw = restYaw(o, choice)
   const origin = project(o.camera, [0, 0, 0])
-  const standing = (joint: string): Standing => {
+  const artOf = (joint: string): [number, number] => {
     const [x, y] = joints?.[choice.mirror ? counterpart(joint) : joint] ?? [0, 0]
+    return [choice.mirror ? -x : x, y]
+  }
+  const movedOf = (joint: string): Screen => {
     const now = project(o.camera, jointOf(o.mannequin, o.pose, joint))
     const still = project(o.camera, turnToWorld(o.mannequin.joints[joint], yaw))
-    const art: [number, number] = [choice.mirror ? -x : x, y]
-    const moved: [number, number] = [now.x - still.x, now.y - still.y]
+    return { x: now.x - still.x, y: now.y - still.y, depth: now.depth - still.depth }
+  }
+  const heldBack = (joint: string): number => {
+    const arm = o.skin.arms?.find(({ root, carries }) => root === joint || carries.includes(joint))
+    if (arm === undefined) return 0
+    const middle = artOf(arm.body)[0]
+    const [own, other] = [arm.root, counterpart(arm.root)].map(root => artOf(root)[0] - middle)
+    const breadth = Math.max(Math.abs(own), Math.abs(other))
+    const at = own + movedOf(arm.root).x - movedOf(arm.body).x
+    return Math.max(-breadth, Math.min(breadth, at)) - at
+  }
+  const layerOf = (part: Part, layer: number): number => {
+    const arm = o.skin.arms?.find(({ root, carries }) => [root, ...carries].includes(part.a))
+    if (arm === undefined) return layer
+    const depthOf = (depths: (joint: string) => number): number => {
+      return (depths(part.a) + depths(part.b)) / 2 - depths(arm.body)
+    }
+    const away = depthOf(joint => movedOf(joint).depth)
+    const now = depthOf(joint => project(o.camera, jointOf(o.mannequin, o.pose, joint)).depth)
+    const isFar = layer < 0
+    const key = `${part.name} crossed`
+    const least = o.lengths?.get(key) === 1 ? CROSSING_BACK : CROSSING
+    const crossed = isFar ? away < -least && now < 0 : away > least && now > 0
+    o.lengths?.set(key, crossed ? 1 : 0)
+    if (!crossed) return layer
+    return isFar ? layer + ARM_LAYERS : NEAR_ARM_LAYER - ARM_LAYERS
+  }
+  const standing = (joint: string): Standing => {
+    const art = artOf(joint)
+    const now = project(o.camera, jointOf(o.mannequin, o.pose, joint))
+    const free = movedOf(joint)
+    const moved: [number, number] = [free.x + heldBack(joint), free.y]
     const middle = { x: moved[0] + 0.5, y: moved[1] + 0.5, depth: now.depth }
     const [dx, dy] = steadyAnchor(middle, o.anchors, joint)
     const pixel: [number, number] = [Math.floor(origin.x) + art[0] + dx, Math.floor(origin.y) + art[1] + dy]
@@ -225,7 +262,7 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
     found.push({
       name: part.name,
       joints: [part.a, part.b],
-      layer: sprite.layer ?? 0,
+      layer: layerOf(part, sprite.layer ?? 0),
       rows: sprite.rows,
       pivot: sprite.pivotA,
       anchor: a.pixel,

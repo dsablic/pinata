@@ -17,10 +17,13 @@ export type ViewName = typeof VIEWS[number]
 
 export type SkinView = { parts: Record<string, SkinPart>, joints?: Record<string, [number, number]> }
 
+export type Arm = { root: string, body: string, carries: string[] }
+
 export type Skin = {
   name: string
   view?: 'side-right'
   asDrawn?: boolean
+  arms?: Arm[]
   palette: Record<string, string>
   parts: Record<string, SkinPart>
   views?: Record<ViewName, SkinView>
@@ -36,7 +39,7 @@ export const ONE_VIEW_FORM = `"view": "side-right", "parts": { "torso": ${SPRITE
 export const FIVE_VIEW_FORM = `"views": { "front": { "parts": { "torso": ${SPRITE_FORM} } }, ` +
   '"frontSide": { "parts": {} }, "side": { "parts": {} }, "backSide": { "parts": {} }, "back": { "parts": {} } }'
 
-const SKIN_FIELDS = ['name', 'view', 'asDrawn', 'palette', 'parts', 'views'] as const
+const SKIN_FIELDS = ['name', 'view', 'asDrawn', 'arms', 'palette', 'parts', 'views'] as const
 const PART_FIELDS = ['rows', 'pivotA', 'pivotB', 'hidden', 'upright', 'layer', 'from'] as const
 
 export function validateSkin (input: unknown): Validated<Skin> {
@@ -50,6 +53,7 @@ export function validateSkin (input: unknown): Validated<Skin> {
   if (input.asDrawn === true && input.views === undefined) {
     errors.push({ path: 'asDrawn', message: `needs the eight-direction form: ${FIVE_VIEW_FORM}` })
   }
+  validateArms(input, errors)
   const palette = validatePalette(input.palette, input.asDrawn === true ? MAX_DRAWN_COLOURS : MAX_COLOURS, errors)
   if (input.views !== undefined) {
     if (input.view !== undefined || input.parts !== undefined) {
@@ -235,6 +239,17 @@ function validatePivot (pivot: unknown, path: string, size: Size, errors: Valida
   }
 }
 
+function validateArms ({ arms, asDrawn }: Record<string, unknown>, errors: ValidationError[]): void {
+  if (arms === undefined) return
+  const isArm = (arm: unknown): boolean => {
+    return isRecord(arm) && Array.isArray(arm.carries) && [arm.root, arm.body, ...arm.carries].every(isNonEmptyString)
+  }
+  if (asDrawn !== true || !Array.isArray(arms) || !arms.every(isArm)) {
+    const form = '[{ "root": "shoulderL", "body": "chest", "carries": ["elbowL", "wristL"] }]'
+    errors.push({ path: 'arms', message: `expected, in an asDrawn skin only: ${form}` })
+  }
+}
+
 function validateJoints (joints: unknown, path: string, errors: ValidationError[]): void {
   if (joints === undefined) return
   const isPixel = (at: unknown): boolean => Array.isArray(at) && at.length === 2 && at.every(Number.isInteger)
@@ -247,7 +262,10 @@ function validateJoints (joints: unknown, path: string, errors: ValidationError[
 export function checkSkin (skin: Skin, mannequin: Mannequin): ValidationError[] {
   if (skin.views === undefined) return checkParts(skin.parts, mannequin, 'parts')
   const lying = skin.asDrawn !== true
-  return VIEWS.flatMap(view => {
+  const armJoints = (skin.arms ?? []).flatMap(({ root, body, carries }) => [root, body, ...carries])
+  const lost = armJoints.filter(joint => !Object.hasOwn(mannequin.joints, joint))
+  const strays = lost.map(joint => ({ path: 'arms', message: `unknown joint '${joint}'` }))
+  return [...strays, ...VIEWS.flatMap(view => {
     const { parts, joints = {} } = skin.views![view]
     const at = `views.${view}.joints`
     const unknown = Object.keys(joints).filter(joint => !Object.hasOwn(mannequin.joints, joint))
@@ -259,7 +277,7 @@ export function checkSkin (skin: Skin, mannequin: Mannequin): ValidationError[] 
         return { path: `${at}.${joint}`, message: 'missing: where the art shows this joint, from the ground\'s middle' }
       })
     ]
-  })
+  })]
 }
 
 function checkParts (

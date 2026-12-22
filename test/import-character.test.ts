@@ -12,9 +12,11 @@ import type { Image } from '../src/image.ts'
 import { importCharacter } from '../src/import/character.ts'
 import type { Imported } from '../src/import/character.ts'
 import { bonesOf, cutParts, widthsOf } from '../src/import/cut.ts'
+import { figuresOf } from '../src/import/figures.ts'
 import { camera } from '../src/import/fit.ts'
 import { validateMarks } from '../src/import/points.ts'
 import type { Marks, Point } from '../src/import/points.ts'
+import { add, sub } from '../src/math/vec.ts'
 import type { Vec3 } from '../src/math/vec.ts'
 import { freshPainting, paintSprite } from '../src/page/sprite.ts'
 import { encodePng } from '../src/png/encode.ts'
@@ -157,6 +159,45 @@ test('a raised arm goes where the rig puts it and uncovers a filled body', () =>
       [across.slice(0, 12), across.slice(13)].every(side => side.some(rgb => rgb !== TRANSPARENT))
   })
   assert.ok(bare.length <= 6, `${bare.length} hole pixels`)
+})
+
+function looseShare (image: Image): number {
+  const { regions } = figuresOf(image)
+  return regions.slice(1).reduce((sum, region) => sum + region.length, 0) / regions[0].length
+}
+
+function twisted (degrees: number): typeof still {
+  const { chest } = IMPORTED.look.skin.mannequin.joints
+  const angle = degrees * Math.PI / 180
+  return (joint, at) => /^(shoulder|elbow|wrist|hand)/.test(joint)
+    ? add(chest, turnToWorld(sub(at, chest), angle))
+    : at
+}
+
+test('arms stay on the body when the shoulders twist', () => {
+  for (const degrees of [-70, -40, 40, 70]) {
+    for (const yaw of [Math.PI / 2, -Math.PI / 2]) {
+      const share = looseShare(drawn(IMPORTED, yaw, freshPainting(), 160, twisted(degrees)))
+      assert.ok(share <= looseShare(drawn(IMPORTED, yaw)) + 0.01, `${degrees} degrees at ${yaw}: ${share} loose`)
+    }
+  }
+})
+
+test('an arm reaching forward is before the body from the front and behind it from the back', () => {
+  const { shoulderR } = IMPORTED.look.skin.mannequin.joints
+  const reach = (joint: string, at: Vec3): Vec3 => {
+    const forward: Record<string, number> = { elbowR: 0.2, wristR: 0.4, handR: 0.45 }
+    return forward[joint] === undefined ? at : [shoulderR[0] / 3, shoulderR[1] - 0.15, forward[joint]]
+  }
+  const orderAt = (yaw: number): string[] => {
+    const painting = freshPainting()
+    drawn(IMPORTED, yaw, painting, 160, reach)
+    return painting.order
+  }
+  const isOver = (order: string[], part: string): boolean => order.indexOf(part) > order.indexOf('torso')
+  assert.ok(isOver(orderAt(0), 'forearmR'))
+  assert.ok(!isOver(orderAt(Math.PI), 'forearmR'))
+  assert.ok(isOver(orderAt(Math.PI), 'forearmL'))
 })
 
 test('the head stays upright when its bone tilts', () => {

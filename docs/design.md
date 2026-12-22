@@ -2056,7 +2056,8 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 - Where bones cross, the nearer part takes the pixels. Pieces no bone reaches join the part nearest to them, so no
   pixel is lost.
 - An outline between two parts can go to the wrong one as a line one pixel wide, which then sticks out when the part
-  turns. A pixel in no 2x2 block of its part joins the neighbouring part it touches most.
+  turns. A pixel in no 2x2 block of its part joins the neighbouring part it touches most, and so does a piece of a part
+  cut off from its bone, which would float once the part over it moves.
 - Layers are fixed per view: near limbs over the body, far limbs under it, the head over the torso.
 
 ### `hidden.ts`
@@ -2064,7 +2065,8 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 - Pixels are only invented where a part above covers them at rest, so the resting frame stays the art. A limb mostly
   hidden is copied from the other side; joints get a disc of the part's width; the torso and head are filled between
   their outermost pixels in each row. Fills take the nearest colour that is not the outline, and their hidden edge gets
-  the outline colour, so a part that comes free has an edge.
+  the outline colour, so a part that comes free has an edge. Any colour nearly as dark as the outline counts as
+  outline: LPC layers each bring their own near-black, and filling with one made hidden hands black.
 
 ### `character.ts`
 
@@ -2078,6 +2080,11 @@ runs the first step alone: images of one character in, one pixel per art pixel o
   and parts that meet at a joint stay joined although the art's perspective is not the camera's: in LPC side views the
   two shoulders are 12 px apart. Rounding the projected joints instead moves parts by a pixel against each other
   whenever the box has an odd width.
+- A shoulder never goes further from the chest than the art's own shoulders do, and the arm moves with it. Art often
+  shows the body already half turned, so the rig's twist on top of it took the arm off the body in a punch.
+- An arm drawn over the body goes under it once it has moved away from the viewer and lies beyond the chest (a punch
+  seen from behind), and one drawn under it comes over in the opposite case. It takes 5 cm to cross and 2 cm to return,
+  so an arm near the limit does not flicker.
 - Angles, joint pixels and lengths kept steady between frames are dropped when the view changes, since they belong to
   the view they were measured in.
 - The head has no `pivotB` and stays upright, as heads drawn for Piñata do: turned with the bone, a head of LPC

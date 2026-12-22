@@ -483,13 +483,19 @@ function linesOwnLimb (img: Image, x: number, y: number, colour: number, ink: In
   return Math.abs(turnBetween(limbs.placed[under].angle, limbs.placed[ink.index].angle)) > SNAP
 }
 
-function trimSpurs (img: Image, { owner, footprints }: Ink, { lines, line, placed }: Limbs): void {
-  const spurs = [...owner.keys()].filter(at => {
-    const [x, y] = [at % img.width, Math.floor(at / img.width)]
-    if (owner[at] < 0 || Math.abs(placed[owner[at]].angle) <= SNAP || !lines.has(getPixel(img, x, y))) return false
-    const beside = NEIGHBOURS.map(([dx, dy]) => getPixel(img, x + dx, y + dy)).filter(rgb => rgb !== TRANSPARENT)
-    return beside.length <= 1
+function drawnBeside (img: Image, x: number, y: number): Array<[number, number]> {
+  return NEIGHBOURS.map(([dx, dy]): [number, number] => [x + dx, y + dy]).filter(([nx, ny]) => {
+    return getPixel(img, nx, ny) !== TRANSPARENT
   })
+}
+
+function trimSpurs (img: Image, { owner, footprints }: Ink, { lines, line, placed }: Limbs): void {
+  const spurs: number[] = []
+  for (let at = 0; at < owner.length; at++) {
+    if (owner[at] < 0 || Math.abs(placed[owner[at]].angle) <= SNAP) continue
+    const [x, y] = [at % img.width, Math.floor(at / img.width)]
+    if (lines.has(getPixel(img, x, y)) && drawnBeside(img, x, y).length <= 1) spurs.push(at)
+  }
   for (const at of spurs) {
     const own = footprints?.[owner[at]]
     if (own !== undefined) footprints![owner[at]] = own.filter(pixel => pixel !== at)
@@ -504,23 +510,27 @@ function trimSpurs (img: Image, { owner, footprints }: Ink, { lines, line, place
 
 function closeLimbs (img: Image, ink: Ink, { lines, line, placed }: Limbs): void {
   const { owner } = ink
-  const closed: Array<{ x: number, y: number, by: number, colour: number }> = []
-  for (let y = 0; y < img.height; y++) {
-    for (let x = 0; x < img.width; x++) {
-      if (getPixel(img, x, y) !== TRANSPARENT) continue
-      const beside = NEIGHBOURS.map(([dx, dy]) => [x + dx, y + dy]).filter(([nx, ny]) => {
-        return getPixel(img, nx, ny) !== TRANSPARENT
-      })
-      const open = beside.find(([nx, ny]) => {
-        const by = owner[ny * img.width + nx]
-        return by >= 0 && Math.abs(placed[by].angle) > SNAP && !lines.has(getPixel(img, nx, ny))
-      })
-      if (open === undefined) continue
-      const [nx, ny] = open
-      const colour = beside.length === NEIGHBOURS.length ? getPixel(img, nx, ny) : line
-      closed.push({ x, y, by: owner[ny * img.width + nx], colour })
+  const isOpen = (x: number, y: number): boolean => {
+    const by = owner[y * img.width + x]
+    return by >= 0 && Math.abs(placed[by].angle) > SNAP && !lines.has(getPixel(img, x, y))
+  }
+  const gaps = new Set<number>()
+  for (let at = 0; at < owner.length; at++) {
+    const [x, y] = [at % img.width, Math.floor(at / img.width)]
+    if (owner[at] < 0 || !isOpen(x, y)) continue
+    for (const [dx, dy] of NEIGHBOURS) {
+      const [nx, ny] = [x + dx, y + dy]
+      const inside = nx >= 0 && ny >= 0 && nx < img.width && ny < img.height
+      if (inside && getPixel(img, nx, ny) === TRANSPARENT) gaps.add(ny * img.width + nx)
     }
   }
+  const closed = [...gaps].sort((a, b) => a - b).map(at => {
+    const [x, y] = [at % img.width, Math.floor(at / img.width)]
+    const beside = drawnBeside(img, x, y)
+    const [nx, ny] = beside.find(([bx, by]) => isOpen(bx, by)) as [number, number]
+    const colour = beside.length === NEIGHBOURS.length ? getPixel(img, nx, ny) : line
+    return { x, y, by: owner[ny * img.width + nx], colour }
+  })
   for (const { x, y, by, colour } of closed) {
     setPixel(img, x, y, colour)
     owner[y * img.width + x] = by

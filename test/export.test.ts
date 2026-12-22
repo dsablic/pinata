@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { ratioOf, seamFrom } from '../src/export/loops.ts'
 import { worldBundle } from '../src/cli/world-bundle.ts'
 import { readWorld } from '../src/diagnostics/page-scenarios.ts'
 import { groundOf, heldOf } from '../src/export/gates.ts'
@@ -219,3 +220,10 @@ for (const name of SKINNED_HUMANOIDS) {
     }
   })
 }
+
+test('a loop that is still in most steps may close on an ordinary step but not on a jump', () => {
+  const nearlyStill = [0, 0, 0, 6, 0, 0, 4]
+  assert.ok(ratioOf(seamFrom(nearlyStill, 5, true)) <= 1)
+  assert.ok(ratioOf(seamFrom(nearlyStill, 40, true)) > 1)
+  assert.ok(ratioOf(seamFrom([0, 0, 0], 5, true)) > 1)
+})

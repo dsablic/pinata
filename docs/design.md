@@ -1635,7 +1635,7 @@ Plan: [page world](plans/2026-10-31-page-world.md).
   still between weight shifts: its loop may have a seam of 0 when at least 20% of its steps change no pixel, so the
   repeat is part of the motion. The chooser and the check apply the same rule, and a walk or run with a repeated seam
   frame fails. A loop whose median is 0 (most steps change no pixel) is not measured, and is reported as such, never as
-  passing.
+  passing; the chooser holds its seam to the loop's largest step, or no candidate would do and all would be drawn.
 - Feet held (walk, run and idle), measured on the drawn pixels: the lowest opaque pixels of the planted foot's part (the
   mannequin part from the leg's ankle to its toe, found through the renderer's owner map; the lowest row, and the mean
   column of the pixels in it) in two consecutive frames of one stance, with the root's `travel` added (the cell is

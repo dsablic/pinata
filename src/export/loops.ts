@@ -1,7 +1,7 @@
 import { getPixel } from '../image.ts'
 import type { Image } from '../image.ts'
 
-export type Seam = { seam: number, median: number, holds: number, steps: number, holding: boolean }
+export type Seam = { seam: number, median: number, most: number, holds: number, steps: number, holding: boolean }
 
 export const HOLD_SHARE = 0.2
 
@@ -25,7 +25,7 @@ export function steps (images: Image[]): number[] {
 
 export function seamFrom (stepped: number[], seam: number, holding: boolean): Seam {
   const holds = stepped.filter(changed => changed === 0).length
-  return { seam, median: medianOf(stepped), holds, steps: stepped.length, holding }
+  return { seam, median: medianOf(stepped), most: Math.max(0, ...stepped), holds, steps: stepped.length, holding }
 }
 
 export function seamOf (images: Image[], holding = false): Seam {
@@ -45,7 +45,7 @@ export function seamless (seam: Seam): boolean {
   return measured(seam) && seam.seam <= seam.median && !repeated(seam)
 }
 
-export function ratioOf ({ seam, median }: Seam): number {
-  if (median === 0) return seam === 0 ? 1 : Infinity
-  return seam / median
+export function ratioOf ({ seam, median, most }: Seam): number {
+  if (seam === 0 && median === 0) return 1
+  return seam / (median === 0 ? most : median)
 }

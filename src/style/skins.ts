@@ -454,10 +454,83 @@ function rotated (p: Placement): Rotated {
   return { grid: turned.grid.map(row => [...row].reverse()), pivot: [width - 1 - turned.pivot[0], turned.pivot[1]] }
 }
 
-type Ink = { owner: Int16Array, index: number, shade: Map<number, number>, painted: number[], footprints?: number[][] }
+type Limbs = { of: number[], lines: Set<number>, line: number, placed: Placement[] }
+type Ink = {
+  limbs?: Limbs
+  owner: Int16Array
+  index: number
+  shade: Map<number, number>
+  painted: number[]
+  footprints?: number[][]
+}
+
+function limbsOf (skin: Skin, placed: Placement[], colours: Map<string, number>): Limbs | undefined {
+  if (skin.lines === undefined) return undefined
+  const of = placed.map((_, i) => i)
+  for (let round = 0; round < placed.length; round++) {
+    placed.forEach((p, i) => placed.forEach((q, k) => {
+      if (p.joints.some(joint => q.joints.includes(joint))) of[i] = Math.min(of[i], of[k])
+    }))
+  }
+  const lines = skin.lines.map(key => colours.get(key) as number)
+  return { of, lines: new Set(lines), line: lines[0], placed }
+}
+
+function linesOwnLimb (img: Image, x: number, y: number, colour: number, ink: Ink, limbs: Limbs): boolean {
+  if (!limbs.lines.has(colour)) return false
+  const under = ink.owner[y * img.width + x]
+  if (under < 0 || limbs.of[under] !== limbs.of[ink.index] || limbs.lines.has(getPixel(img, x, y))) return false
+  return Math.abs(turnBetween(limbs.placed[under].angle, limbs.placed[ink.index].angle)) > SNAP
+}
+
+function trimSpurs (img: Image, { owner, footprints }: Ink, { lines, line, placed }: Limbs): void {
+  const spurs = [...owner.keys()].filter(at => {
+    const [x, y] = [at % img.width, Math.floor(at / img.width)]
+    if (owner[at] < 0 || Math.abs(placed[owner[at]].angle) <= SNAP || !lines.has(getPixel(img, x, y))) return false
+    const beside = NEIGHBOURS.map(([dx, dy]) => getPixel(img, x + dx, y + dy)).filter(rgb => rgb !== TRANSPARENT)
+    return beside.length <= 1
+  })
+  for (const at of spurs) {
+    const own = footprints?.[owner[at]]
+    if (own !== undefined) footprints![owner[at]] = own.filter(pixel => pixel !== at)
+    const [x, y] = [at % img.width, Math.floor(at / img.width)]
+    setPixel(img, x, y, TRANSPARENT)
+    owner[at] = -1
+    for (const [dx, dy] of NEIGHBOURS) {
+      if (getPixel(img, x + dx, y + dy) !== TRANSPARENT) setPixel(img, x + dx, y + dy, line)
+    }
+  }
+}
+
+function closeLimbs (img: Image, ink: Ink, { lines, line, placed }: Limbs): void {
+  const { owner } = ink
+  const closed: Array<{ x: number, y: number, by: number, colour: number }> = []
+  for (let y = 0; y < img.height; y++) {
+    for (let x = 0; x < img.width; x++) {
+      if (getPixel(img, x, y) !== TRANSPARENT) continue
+      const beside = NEIGHBOURS.map(([dx, dy]) => [x + dx, y + dy]).filter(([nx, ny]) => {
+        return getPixel(img, nx, ny) !== TRANSPARENT
+      })
+      const open = beside.find(([nx, ny]) => {
+        const by = owner[ny * img.width + nx]
+        return by >= 0 && Math.abs(placed[by].angle) > SNAP && !lines.has(getPixel(img, nx, ny))
+      })
+      if (open === undefined) continue
+      const [nx, ny] = open
+      const colour = beside.length === NEIGHBOURS.length ? getPixel(img, nx, ny) : line
+      closed.push({ x, y, by: owner[ny * img.width + nx], colour })
+    }
+  }
+  for (const { x, y, by, colour } of closed) {
+    setPixel(img, x, y, colour)
+    owner[y * img.width + x] = by
+    ink.footprints?.[by].push(y * img.width + x)
+  }
+}
 
 function put (img: Image, x: number, y: number, colour: number, p: Placement, ink?: Ink): void {
   if (x < 0 || y < 0 || x >= img.width || y >= img.height) return
+  if (ink?.limbs !== undefined && linesOwnLimb(img, x, y, colour, ink, ink.limbs)) return
   setPixel(img, x, y, ink !== undefined && p.far === true ? ink.shade.get(colour) ?? colour : colour)
   if (ink === undefined) return
   ink.owner[y * img.width + x] = ink.index
@@ -628,6 +701,8 @@ export function renderSkinnedLayers (options: SkinnedOptions): Layers {
         painted: placed.map(() => 0),
         ...(options.footprints === true ? { footprints: placed.map(() => []) } : {})
       }
+  const limbs = asDrawn ? limbsOf(options.skin, placed, colours) : undefined
+  if (ink !== undefined && limbs !== undefined) ink.limbs = limbs
   placed.forEach((p, index) => {
     if (ink !== undefined) ink.index = index
     if (p.points !== undefined) p.shown = paintAlong(img, p, colours, ink)
@@ -635,6 +710,10 @@ export function renderSkinnedLayers (options: SkinnedOptions): Layers {
     else if ((asDrawn || options.rotation === 'clean') && p.angle !== 0) paintClean(img, p, colours, ink)
     else paint(img, p, colours, ink)
   })
+  if (ink !== undefined && limbs !== undefined) {
+    closeLimbs(img, ink, limbs)
+    trimSpurs(img, ink, limbs)
+  }
   if (ink !== undefined && !asDrawn) innerLines(img, placed, ink)
   if (!asDrawn) drawOutline(img, [...colours.values()].reduce((a, b) => luminance(b) < luminance(a) ? b : a))
   const parts = placed.map(({ name, drawn, shown }, i): DrawnPart => {

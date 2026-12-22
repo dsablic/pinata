@@ -2085,6 +2085,10 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 - An arm drawn over the body goes under it once it has moved away from the viewer and lies beyond the chest (a punch
   seen from behind), and one drawn under it comes over in the opposite case. It takes 5 cm to cross and 2 cm to return,
   so an arm near the limit does not flicker.
+- A bent limb is drawn as one shape: where parts of a limb are turned against each other, the outline of one does not
+  cover the fill of another, edges opened by turning are closed with the outline colour, and single outline pixels
+  left sticking out are removed. Parts that each keep their outline cut dark lines across a short bent leg. Parts at
+  rest are left alone, and art without an outline (under 70% of its edge) gets none.
 - Angles, joint pixels and lengths kept steady between frames are dropped when the view changes, since they belong to
   the view they were measured in.
 - The head has no `pivotB` and stays upright, as heads drawn for Piñata do: turned with the bone, a head of LPC
@@ -2092,6 +2096,8 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 - The resting frame is drawn as an export draws it and compared with the art before its colours were reduced (after,
   when the art is noisy), extra and missing pixels both counted. The cut only shares pixels out, so this cannot see
   a bad cut; the score above does.
+- In a view copied from another, each foot is set on its own ground: an artist draws the far foot of a side view higher
+  for its depth, which floats it in a three-quarter view. Drawn views keep their feet where the artist put them.
 - The ground is the lowest sole under the marked ankles and toes, not the lowest pixel, which may be a weapon.
 - The skin is validated before anything is written, so an import that cannot load (a spear wider than a sprite may be)
   is refused.

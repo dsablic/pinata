@@ -99,7 +99,7 @@ side and back standing frames, with the points marked by an agent:
 | Gate | Result |
 |---|---|
 | Import round trip | met: no pixel differs in any of the six frames |
-| Every export gate | met on the clothed character; the armoured one fails `ground` in three idle directions, all three-quarter views copied from the side |
+| Every export gate | met on both characters |
 
 - The round trip cannot see where the parts were cut. Measured on own characters with known parts, 78% of the pixels go
   to the right part; this is a test.

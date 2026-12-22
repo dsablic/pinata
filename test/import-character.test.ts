@@ -7,7 +7,7 @@ import { boxOf, crop } from '../src/benchmark/frames.ts'
 import type { Box } from '../src/benchmark/frames.ts'
 import { loadCharacter } from '../src/formats/character.ts'
 import { biped } from '../src/formats/starter.ts'
-import { createImage, getPixel, setPixel, TRANSPARENT, upscale } from '../src/image.ts'
+import { createImage, getPixel, parseHex, setPixel, TRANSPARENT, upscale } from '../src/image.ts'
 import type { Image } from '../src/image.ts'
 import { importCharacter } from '../src/import/character.ts'
 import type { Imported } from '../src/import/character.ts'
@@ -198,6 +198,53 @@ test('an arm reaching forward is before the body from the front and behind it fr
   assert.ok(isOver(orderAt(0), 'forearmR'))
   assert.ok(!isOver(orderAt(Math.PI), 'forearmR'))
   assert.ok(isOver(orderAt(Math.PI), 'forearmL'))
+})
+
+test('a bent leg is one shape with one closed outline', () => {
+  const { hipR, kneeR, ankleR } = IMPORTED.look.skin.mannequin.joints
+  const [thigh, shin] = [hipR[1] - kneeR[1], kneeR[1] - ankleR[1]]
+  const bend = (joint: string, at: Vec3): Vec3 => {
+    const knee: Vec3 = [hipR[0], hipR[1] - 0.7 * thigh, hipR[2] + 0.7 * thigh]
+    if (joint === 'kneeR') return knee
+    if (joint === 'ankleR') return [knee[0], knee[1] - 0.7 * shin, knee[2] - 0.7 * shin]
+    return joint === 'toeR' ? [knee[0], knee[1] - shin, knee[2] - 0.5 * shin] : at
+  }
+  const { skin } = IMPORTED.look.skin
+  const lines = new Set((skin.lines ?? []).map(key => parseHex(skin.palette[key])))
+  const image = drawn(IMPORTED, Math.PI / 2, freshPainting(), 160, bend)
+  const [left, foot] = [80, 140]
+  const edges: number[] = []
+  for (let y = foot - 14; y < foot; y++) {
+    for (let x = left - 20; x < left + 20; x++) {
+      const beside = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => getPixel(image, x + dx, y + dy))
+      if (getPixel(image, x, y) !== TRANSPARENT && beside.includes(TRANSPARENT)) edges.push(getPixel(image, x, y))
+    }
+  }
+  const open = edges.filter(rgb => !lines.has(rgb)).length
+  assert.ok(edges.length > 20 && open <= 0.05 * edges.length, `${open} of ${edges.length} edge pixels have no outline`)
+})
+
+test('both feet stand on the ground in a view the art lacks', () => {
+  const lift = 3
+  const side = KNIGHT.filter(({ name }) => name === 'side').map(view => {
+    const raised = edited(view, image => {
+      for (let i = 0; i < image.width * image.height; i++) {
+        const [x, y] = [i % image.width, Math.floor(i / image.width)]
+        if (view.partAt(x, y) !== 'footL') continue
+        setPixel(image, x, y - lift, getPixel(view.image, x, y))
+        setPixel(image, x, y, TRANSPARENT)
+      }
+    })
+    const [ankleL, toeL] = [view.points.ankleL, view.points.toeL].map(([x, y]): Point => [x, y - lift])
+    return { ...raised, points: { ...view.points, ankleL, toeL } }
+  })
+  const { look } = importCharacter(marksOf(side), side)
+  const { joints, parts } = look.skin.skin.views!.frontSide
+  const soles = ['L', 'R'].map(which => {
+    const { rows, pivotA } = parts[`foot${which}`]
+    return joints![`ankle${which}`][1] + rows!.length - pivotA![1]
+  })
+  for (const sole of soles) assert.ok(Math.abs(sole) <= 1, `soles at ${soles}`)
 })
 
 test('the head stays upright when its bone tilts', () => {

@@ -15,9 +15,9 @@ import type { Camera } from '../raster/camera.ts'
 import { turnToWorld } from '../world/yaw.ts'
 import { bonesOf, cutParts, layerOf, widthsOf } from './cut.ts'
 import { figuresOf } from './figures.ts'
-import { fitJoints, fittedPackage, restPixel, swappedSides, worstHeight, yawOf } from './fit.ts'
+import { fitJoints, fittedPackage, groundUnder, restPixel, swappedSides, worstHeight, yawOf } from './fit.ts'
 import type { Joints, Placed, Views } from './fit.ts'
-import { fillHidden, keyOf, pointOf } from './hidden.ts'
+import { fillHidden, keyOf, lineOf, pointOf } from './hidden.ts'
 import type { Filled } from './hidden.ts'
 import { normalise } from './normalise.ts'
 import type { Normalised, NormalisedView, Source } from './normalise.ts'
@@ -38,6 +38,7 @@ export type Imported = {
 
 const KEYS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
 const SIDE = VIEWS.indexOf('side')
+const OUTLINED_SHARE = 0.7
 const SOLE_REACH = 3
 const ARMS = ['L', 'R'].map(side => {
   return { root: `shoulder${side}`, body: 'chest', carries: [`elbow${side}`, `wrist${side}`, `hand${side}`] }
@@ -92,7 +93,7 @@ function spriteOf ({ own, invented }: Filled, pivots: Point[], letters: Map<numb
   return { rows, pivotA, pivotB, layer }
 }
 
-function outlineOf (image: Image): number {
+function edgesOf (image: Image): Map<number, number> {
   const counts = new Map<number, number>()
   for (let y = 0; y < image.height; y++) {
     for (let x = 0; x < image.width; x++) {
@@ -102,7 +103,23 @@ function outlineOf (image: Image): number {
       if (beside.includes(TRANSPARENT)) counts.set(rgb, (counts.get(rgb) ?? 0) + 1)
     }
   }
+  return counts
+}
+
+function commonest (counts: Map<number, number>): number {
   return [...counts].reduce((best, one) => one[1] > best[1] ? one : best)[0]
+}
+
+function linesOf (arts: Art[], letters: Map<number, string>): string[] {
+  const edges = arts.map(({ image }) => edgesOf(image))
+  const counts = new Map<number, number>()
+  for (const [rgb, count] of edges.flatMap(edge => [...edge])) counts.set(rgb, (counts.get(rgb) ?? 0) + count)
+  const outline = commonest(counts)
+  const isLine = lineOf(outline)
+  const drawn = [...counts].reduce((sum, [rgb, count]) => isLine(rgb) ? sum + count : sum, 0)
+  if (drawn < OUTLINED_SHARE * [...counts.values()].reduce((sum, count) => sum + count, 0)) return []
+  const others = [...letters.keys()].filter(rgb => rgb !== outline && isLine(rgb))
+  return [outline, ...others].map(rgb => letters.get(rgb) as string)
 }
 
 type CutView = { parts: Record<string, SkinPart>, hidden: Hidden[], joints: Record<string, Point> }
@@ -121,7 +138,7 @@ function cutView (view: ViewName, art: Art, joints: Joints, letters: Map<number,
   const colours = new Map(keys.map((key, i) => [key, getPixel(image, i % image.width, Math.floor(i / image.width))]))
   const local = (p: Point): Point => [p[0] - centre, p[1] - ground]
   const placed = all.map(bone => ({ ...bone, a: local(bone.a), b: local(bone.b) }))
-  const filled = fillHidden(cutParts(image, all), colours, placed, view, keys, outlineOf(image))
+  const filled = fillHidden(cutParts(image, all), colours, placed, view, keys, commonest(edgesOf(image)))
   const sprites = filled.map((part): [string, SkinPart] => {
     const { a, b } = parts.find(({ name }) => name === part.name) as { a: string, b: string }
     const pivots = [local(fitted[a]), local(fitted[b])]
@@ -133,6 +150,19 @@ function cutView (view: ViewName, art: Art, joints: Joints, letters: Map<number,
   })
   const drawnAt = Object.fromEntries(Object.entries(fitted).map(([joint, at]) => [joint, local(at)]))
   return { parts: Object.fromEntries(sprites), hidden, joints: drawnAt }
+}
+
+function grounded (joints: Joints, { parts, joints: drawnAt }: CutView, view: ViewName): Record<string, Point> {
+  const lowered = ['L', 'R'].flatMap((side): [string, Point][] => {
+    const { rows, pivotA } = parts[`foot${side}`]
+    if (rows === undefined || pivotA === undefined) return []
+    const [ankle, toe] = [`ankle${side}`, `toe${side}`]
+    const last = rows.reduce((found, row, y) => [...row].some(key => key !== TRANSPARENT_CHAR) ? y : found, 0)
+    const sole = drawnAt[ankle][1] + last - pivotA[1] + 1
+    const down = groundUnder(joints, ankle, view) - sole
+    return [ankle, toe].map(joint => [joint, [drawnAt[joint][0], drawnAt[joint][1] + down]])
+  })
+  return { ...drawnAt, ...Object.fromEntries(lowered) }
 }
 
 function nearestView (view: ViewName, drawn: ViewName[]): ViewName {
@@ -231,11 +261,14 @@ export function importCharacter (marks: Marks, images: Source[]): Imported {
   const missing = VIEWS.filter(view => !arts.has(view))
   const copied = Object.fromEntries(missing.map(view => [view, nearestView(view, drawn)]))
   const skinViews = Object.fromEntries(VIEWS.map(view => {
-    const { parts, joints: drawnAt } = cuts.get(copied[view] ?? view) as CutView
-    return [view, { parts: layered(parts, view), joints: drawnAt }]
+    const cut = cuts.get(copied[view] ?? view) as CutView
+    const drawnAt = copied[view] === undefined ? cut.joints : grounded(joints, cut, view)
+    return [view, { parts: layered(cut.parts, view), joints: drawnAt }]
   }))
   const palette = Object.fromEntries([...letters].map(([rgb, key]) => [key, `#${rgb.toString(16).padStart(6, '0')}`]))
-  const file = { name: marks.name, asDrawn: true, arms: ARMS, palette, views: skinViews }
+  const lines = linesOf([...arts.values()], letters)
+  const outlined = lines.length > 0 ? { lines } : {}
+  const file = { name: marks.name, asDrawn: true, arms: ARMS, ...outlined, palette, views: skinViews }
   const mannequin = files['mannequin.json'] as Mannequin
   const skin = refuseUnloadable(file, mannequin)
   const look: Skinned = { mannequin, style: files['style.json'] as Skinned['style'], skin: { skin, mannequin } }

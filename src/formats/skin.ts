@@ -24,6 +24,7 @@ export type Skin = {
   view?: 'side-right'
   asDrawn?: boolean
   arms?: Arm[]
+  lines?: string[]
   palette: Record<string, string>
   parts: Record<string, SkinPart>
   views?: Record<ViewName, SkinView>
@@ -39,7 +40,7 @@ export const ONE_VIEW_FORM = `"view": "side-right", "parts": { "torso": ${SPRITE
 export const FIVE_VIEW_FORM = `"views": { "front": { "parts": { "torso": ${SPRITE_FORM} } }, ` +
   '"frontSide": { "parts": {} }, "side": { "parts": {} }, "backSide": { "parts": {} }, "back": { "parts": {} } }'
 
-const SKIN_FIELDS = ['name', 'view', 'asDrawn', 'arms', 'palette', 'parts', 'views'] as const
+const SKIN_FIELDS = ['name', 'view', 'asDrawn', 'arms', 'lines', 'palette', 'parts', 'views'] as const
 const PART_FIELDS = ['rows', 'pivotA', 'pivotB', 'hidden', 'upright', 'layer', 'from'] as const
 
 export function validateSkin (input: unknown): Validated<Skin> {
@@ -54,6 +55,7 @@ export function validateSkin (input: unknown): Validated<Skin> {
     errors.push({ path: 'asDrawn', message: `needs the eight-direction form: ${FIVE_VIEW_FORM}` })
   }
   validateArms(input, errors)
+  validateLines(input, errors)
   const palette = validatePalette(input.palette, input.asDrawn === true ? MAX_DRAWN_COLOURS : MAX_COLOURS, errors)
   if (input.views !== undefined) {
     if (input.view !== undefined || input.parts !== undefined) {
@@ -247,6 +249,14 @@ function validateArms ({ arms, asDrawn }: Record<string, unknown>, errors: Valid
   if (asDrawn !== true || !Array.isArray(arms) || !arms.every(isArm)) {
     const form = '[{ "root": "shoulderL", "body": "chest", "carries": ["elbowL", "wristL"] }]'
     errors.push({ path: 'arms', message: `expected, in an asDrawn skin only: ${form}` })
+  }
+}
+
+function validateLines ({ lines, asDrawn, palette }: Record<string, unknown>, errors: ValidationError[]): void {
+  if (lines === undefined) return
+  const isKey = (key: unknown): boolean => typeof key === 'string' && isRecord(palette) && Object.hasOwn(palette, key)
+  if (asDrawn !== true || !Array.isArray(lines) || lines.length === 0 || !lines.every(isKey)) {
+    errors.push({ path: 'lines', message: 'expected, in an asDrawn skin only, the palette keys of the outline: ["b"]' })
   }
 }
 

@@ -31,6 +31,11 @@ export function restPixel (joints: Joints, joint: string, view: ViewName): Point
   return [Math.floor(at.x - camera.width / 2), Math.floor(at.y - camera.baseline)]
 }
 
+export function groundUnder (joints: Joints, joint: string, view: ViewName): number {
+  const [x, , z] = joints[joint]
+  return Math.round(project(camera, turnToWorld([x, 0, z], yawOf(view))).y - camera.baseline)
+}
+
 type Row = { row: Vec3, value: number }
 
 function solved (rows: Row[], start: Vec3): Vec3 {

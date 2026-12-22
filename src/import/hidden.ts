@@ -59,11 +59,15 @@ function insideOf (own: Pixels, isLine: IsLine): Point[] {
   return [inner.filter(at => !isLine(own.get(keyOf(...at)))), plain, all].find(some => some.length > 0) ?? all
 }
 
+export function lineOf (outline: number): IsLine {
+  const darkest = okLab(outline)[0] + LINE_LIGHTNESS
+  return rgb => rgb !== undefined && okLab(rgb)[0] <= darkest
+}
+
 export function fillHidden (
   owned: Owned, colours: Pixels, bones: Bone[], view: ViewName, keys: string[], outline: number
 ): Filled[] {
-  const darkest = okLab(outline)[0] + LINE_LIGHTNESS
-  const isLine: IsLine = rgb => rgb !== undefined && okLab(rgb)[0] <= darkest
+  const isLine = lineOf(outline)
   const above = new Map<string, number>()
   for (const [name, pixels] of owned) for (const at of pixels) above.set(keys[at], layerOf(name, view))
   const ownOf = (name: string): Pixels => {

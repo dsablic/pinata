@@ -96,7 +96,8 @@ images and marks the joints in pixels of each image:
   colours and no outline added. A sprite without `pivotB` never turns (the head). A view's `joints` say where the art
   shows each joint, in pixels from the middle of the ground, x to the right and y down.
   `arms` names each arm's `root` joint, the `body` joint it hangs from and the joints it `carries`: shoulders stay on
-  the body when it twists, and an arm passes behind or before the body as it reaches away or toward the viewer.
+  the body when it twists, and an arm passes behind or before the body as it reaches away or toward the viewer. `lines`
+  names the outline's palette keys, the main one first: a bent limb is then drawn as one shape with one outline.
 
 ## `pinata check`
 

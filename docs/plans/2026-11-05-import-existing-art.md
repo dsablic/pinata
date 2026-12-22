@@ -27,10 +27,17 @@ sheets of the same art (LPC walks) make the cleanest motion comparison yet: the 
   grid found and the image reduced to one pixel per art pixel, the palette reduced to the art's colours (a stated
   limit), stray pixels cleaned. Views that disagree (proportions, colours, details) are reported, not silently
   merged; the author redraws them over the view guides.
+- **One scale and one palette per character.** The views of one character are normalised together: one character scale
+  and one palette are found over all of them, so no view comes out a pixel taller or a shade off. The source images may
+  have different grid sizes; what is shared is the character's height in art pixels. A view that does not fit the
+  shared scale or palette is reported.
 - **Not only sprites.** The input may be any character image: a high-resolution illustration, a painting, vector art,
   a 3D render. When `import` finds no pixel grid, it converts the image to pixel art at a chosen character height
   (48 px by default) with a palette budget and an outline, says so, and the author cleans the result up as part of
   the skin; a sprite input skips this step.
+- **Detail the size cannot carry.** A conversion writes a comparison sheet of the character at 48 and 64 px and warns
+  when small features of the source (the eyes, a buckle) are lost at the chosen height, naming them by place, so the
+  author picks a larger height or redraws them. The warning does not fail the import.
 - **The skins path, not a mesh warp.** Imported art becomes part sprites in the existing renderer, so the export,
   every gate, `check`, `review` and the MCP server work unchanged. The image-and-points mesh warp stays a separate
   plan.
@@ -49,13 +56,15 @@ sheets of the same art (LPC walks) make the cleanest motion comparison yet: the 
 | A fresh agent imports | a fresh agent with only the guide and the MCP server imports one LPC character to a passing export within 10 `check` runs | as the exit test |
 | From one view | a fresh agent given only the front standing frame of an LPC character reaches a passing export and the direction gates (idle 90%) | the views drawn over the guides |
 | Image-model input | an image-model character (CC0, upscaled off-grid, with a background) is normalised to its pixel grid and palette and imported to a passing export; on a clean sprite deliberately upscaled 3x with blur and a background, normalisation recovers the original exactly or within 1% of its pixels | the same tool for both sources |
+| Views agree | the views of one clean character, each degraded differently (upscale factor, blur, colour noise, background), come back at the original character height in every view and with one shared palette, no larger than the original's; control: normalising each view alone must fail on the same inputs | one scale and one palette per character |
 | Not a sprite | a CC0 high-resolution character illustration imports to pixel art at 48 px and a passing export; a blind choice panel matches the pixel-art idle frame to its source illustration among four illustrations in at least 90% of answers | the character survives the conversion |
 | Existing outputs | byte-identical | import adds a path |
 
 ## Batches
 
-- **A. Import:** normalisation, points, the cut, the rig fit, the hidden-area list, the view guides, the round-trip
-  gate, on two LPC characters, one CC0 character, one image-model character and one illustration. Review.
+- **A. Import:** normalisation (all views together), the size comparison and its warning, points, the cut, the rig
+  fit, the hidden-area list, the view guides, the round-trip and views-agree gates, on two LPC characters, one CC0
+  character, one image-model character and one illustration. Review.
 - **B. Animate:** hidden areas and missing views drawn, a cape, the export gates and the direction gates. Review.
 - **C. Judged:** the pairwise panel against the LPC hand-animated walks; the fresh-agent import, from all views and
   from one view. Review.

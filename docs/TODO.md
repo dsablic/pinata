@@ -29,9 +29,9 @@ reliably. In the roadmap's order:
    providers). The imported LPC characters give the same-art pairs (walk, slash, thrust, cast) for the next review.
 2. **Game feel:** a plan to write, gates first. A pose-to-pose layer with named phases (anticipation, strike,
    follow-through, hold, recover) for idles, attacks, jumps and reactions; a resting pose under every idle with
-   cloth that answers the breath; holds, stepping on twos and the feel filter as export settings; `check` reading
-   the phases. Judged by round three of the owner's page with the earlier pairs and the same-art pairs, and with
-   enough pairs to tell a change from chance.
+   cloth that answers the breath; holds and stepping on twos (as per-frame durations, not repeated frames) and the
+   feel filter as export settings; `check` reading the phases. Judged by round three of the owner's page
+   with the earlier pairs and the same-art pairs, and with enough pairs to tell a change from chance.
 3. **[Animation benchmark](plans/2026-11-05-animation-benchmark.md), batch B:** the scorecard's computed numbers on
    both sides; a single-model judge would be a new gate fixed before its run. Runs beside 1 and 2.
 4. **Views:** import batches B and C, with view providers tried against the agent. The direction gates were missed
@@ -88,6 +88,9 @@ Recorded, and not worked until an item above or a user of the runtime needs them
 
 ## Smaller items
 
+- [ ] Value contrast in `check`, as a note that does not fail: neighbouring ramp colours too close in lightness, and
+      overlapping parts (an arm over the torso) that merge in greyscale. Thresholds calibrated on hand-drawn sprites
+      before it could become a gate.
 - [ ] Rigid-body behaviours in the engine: root with full 3D orientation, `hang`, scripted `hit`.
 - [ ] Stray pixels left after the outline fix: single pixels of `allowThin` parts peeking past their neighbours
       (the unicorn's mane and ears; the author opted into thin parts, so they are left alone) and a few isolated

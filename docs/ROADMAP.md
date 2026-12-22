@@ -108,8 +108,9 @@ Each item is a plan with its gates fixed first. The order is by distance to the 
      capture kept for locomotion and as the source of in-between motion.
    - A resting pose as the base of every idle (weight on one leg, arms at rest or on what is carried), with the
      breath and weight shift on top and cloth that answers them.
-   - Timing for export: holds at extremes and stepping on twos as a setting, and the classic feel filter
-     (anticipation and follow-through from a smoothed second derivative), off by default.
+   - Timing for export: holds at extremes and stepping on twos as a setting, written as each frame's own duration in
+     the JSON and Aseprite files rather than as repeated frames, and the classic feel filter (anticipation and
+     follow-through from a smoothed second derivative), off by default.
    - `check` reads the phases (an attack with no anticipation, a strike no faster than its wind-up, an idle with a
      gesture in it, a jump with no crouch or landing) and says what to fix.
    - Judged by round three of the owner's page: the earlier pairs and the same-art LPC pairs from item 1.

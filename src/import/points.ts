@@ -1,4 +1,4 @@
-import { VIEWS } from '../formats/skin.ts'
+import { MAX_SPRITE_SIZE, VIEWS } from '../formats/skin.ts'
 import type { ViewName } from '../formats/skin.ts'
 import { checkKnownKeys, isFiniteNumber, isNonEmptyString, isRecord } from '../formats/validate.ts'
 import type { Validated, ValidationError } from '../formats/validate.ts'
@@ -6,7 +6,7 @@ import { biped } from '../formats/starter.ts'
 
 export type Point = [number, number]
 export type MarkedView = { image: string, points: Record<string, Point>, widths?: Record<string, number> }
-export type Marks = { name: string, views: Partial<Record<ViewName, MarkedView>> }
+export type Marks = { name: string, height?: number, views: Partial<Record<ViewName, MarkedView>> }
 
 const LIMB_JOINTS = ['hip', 'knee', 'ankle', 'toe', 'shoulder', 'elbow', 'wrist', 'hand']
 export const JOINTS = [
@@ -14,6 +14,7 @@ export const JOINTS = [
 ]
 const PARTS = biped().parts.map(({ name }) => name)
 const NEEDED = ['pelvis', 'chest', 'head', 'headTop']
+const LEAST_HEIGHT = 16
 const FORM = '{ "image": "front.png", "points": { "pelvis": [32, 49] } }'
 
 function validateView (view: string, input: unknown, errors: ValidationError[]): void {
@@ -44,8 +45,13 @@ function validateView (view: string, input: unknown, errors: ValidationError[]):
 export function validateMarks (input: unknown): Validated<Marks> {
   if (!isRecord(input)) return { errors: [{ path: '', message: 'expected a JSON object' }] }
   const errors: ValidationError[] = []
-  checkKnownKeys(input, ['name', 'views'], '', errors)
+  checkKnownKeys(input, ['name', 'height', 'views'], '', errors)
   if (!isNonEmptyString(input.name)) errors.push({ path: 'name', message: 'expected a non-empty string' })
+  const { height } = input
+  const fits = Number.isInteger(height) && Number(height) >= LEAST_HEIGHT && Number(height) <= MAX_SPRITE_SIZE
+  if (height !== undefined && !fits) {
+    errors.push({ path: 'height', message: `expected a whole number of pixels, ${LEAST_HEIGHT} to ${MAX_SPRITE_SIZE}` })
+  }
   if (!isRecord(input.views) || Object.keys(input.views).length === 0) {
     errors.push({ path: 'views', message: `expected at least one view: { "front": ${FORM} }` })
     return { errors }

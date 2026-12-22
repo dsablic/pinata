@@ -22,7 +22,7 @@ import { freshPainting, paintSprite } from '../src/page/sprite.ts'
 import { encodePng } from '../src/png/encode.ts'
 import { runImport } from '../src/tool/import.ts'
 import { turnToWorld } from '../src/world/yaw.ts'
-import { standingViews } from './import-fixtures.ts'
+import { damaged, EYE, illustrated, standingViews } from './import-fixtures.ts'
 import type { Standing } from './import-fixtures.ts'
 
 const KNIGHT = standingViews('knight')
@@ -76,8 +76,8 @@ function edited (view: Standing, paint: (image: Image) => void): Standing {
   return { ...view, image }
 }
 
-function bar (image: Image, x0: number, y0: number, width: number, height: number): void {
-  for (let y = y0; y < y0 + height; y++) for (let x = x0; x < x0 + width; x++) setPixel(image, x, y, 0x808080)
+function bar (image: Image, x0: number, y0: number, width: number, height: number, rgb = 0x808080): void {
+  for (let y = y0; y < y0 + height; y++) for (let x = x0; x < x0 + width; x++) setPixel(image, x, y, rgb)
 }
 
 const IMPORTED = importCharacter(marksOf(KNIGHT), KNIGHT)
@@ -276,9 +276,152 @@ test('colours lost to the palette count against the round trip', () => {
   assert.ok(roundTrip[0].changed > MOST_CHANGED, `${roundTrip[0].changed}`)
 })
 
+function bodyHeight ({ normalised }: Imported, view: Standing): number {
+  const { image, scale, origin } = normalised.views[0]
+  const [headTop, ankle] = [view.points.headTop, view.points.ankleL].map(([x, y]) => {
+    return [Math.floor((x - origin[0]) / scale), Math.floor((y - origin[1]) / scale)]
+  })
+  let sole = ankle[1]
+  while (getPixel(image, ankle[0], sole) !== TRANSPARENT) sole++
+  return sole - headTop[1]
+}
+
+test('an illustration becomes outlined pixel art of the chosen height that imports exactly', () => {
+  const art = illustrated(KNIGHT[0])
+  for (const height of [undefined, 40]) {
+    const imported = importCharacter({ ...marksOf([art]), height }, [art])
+    const [view] = imported.normalised.views
+    assert.equal(view.kind, 'converted')
+    assert.deepEqual(view.problems, [])
+    assert.ok(Math.abs(bodyHeight(imported, art) - (height ?? 48)) <= 2, `${bodyHeight(imported, art)} px`)
+    assert.ok(imported.normalised.palette.length <= 16)
+    assert.equal(imported.roundTrip[0].changed, 0)
+    assert.equal(imported.look.skin.skin.lines?.length, 1)
+  }
+})
+
+test('a small feature lost in the conversion is named with its place and the height that keeps it', () => {
+  const art = illustrated(KNIGHT[0], 12, 0.8)
+  const lostAt = (height: number): string[] => {
+    const { conversion } = importCharacter({ ...marksOf([art]), height }, [art])
+    return (conversion?.lost ?? []).map(({ near, rgb, keptAt }) => `${near} ${rgb === EYE} ${keptAt}`)
+  }
+  assert.deepEqual(lostAt(48), [])
+  const lost = lostAt(20)
+  assert.ok(lost.length > 0 && lost.every(said => /^head(Top)? true 48$/.test(said)), lost.join())
+})
+
+test('pixel art over 64 px is converted by the height of its body, not of what it holds up', () => {
+  const [front] = standingViews('knight', 90)
+  const [x, y] = front.points.handR
+  const armed = edited(front, image => bar(image, x, 0, 4, y))
+  const plain = importCharacter(marksOf([front]), [front])
+  const holding = importCharacter(marksOf([armed]), [armed])
+  assert.equal(plain.normalised.views[0].kind, 'converted')
+  assert.equal(bodyHeight(holding, armed), bodyHeight(plain, front))
+  assert.ok(plain.roundTrip[0].changed <= MOST_CHANGED)
+})
+
+function outlined (view: Standing, width: number, background?: number): Standing {
+  return edited(view, image => {
+    const solid = (x: number, y: number): boolean => getPixel(view.image, x, y) !== TRANSPARENT
+    for (let i = 0; i < image.width * image.height; i++) {
+      const [x, y] = [i % image.width, Math.floor(i / image.width)]
+      const near = [[width, 0], [-width, 0], [0, width], [0, -width]].some(([dx, dy]) => solid(x + dx, y + dy))
+      if (!solid(x, y) && near) setPixel(image, x, y, 0x101010)
+      else if (!solid(x, y) && background !== undefined) setPixel(image, x, y, background)
+    }
+  })
+}
+
+test('an outline the art has is kept as one closed line, thin or on a background', () => {
+  for (const art of [outlined(illustrated(KNIGHT[0]), 4), outlined(illustrated(KNIGHT[0]), 12, 0xffffff)]) {
+    const { normalised, look } = importCharacter(marksOf([art]), [art])
+    const { image } = normalised.views[0]
+    const isDark = (x: number, y: number): boolean => getPixel(image, x, y) === 0x101010
+    const steps = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+    let [edge, dark, solid] = [0, 0, 0]
+    for (let y = 0; y < image.height; y++) {
+      for (let x = 0; x < image.width; x++) {
+        if (getPixel(image, x, y) === TRANSPARENT) continue
+        if (isDark(x, y) && steps.every(([dx, dy]) => isDark(x + dx, y + dy))) solid++
+        if (!steps.some(([dx, dy]) => getPixel(image, x + dx, y + dy) === TRANSPARENT)) continue
+        edge++
+        if (isDark(x, y)) dark++
+      }
+    }
+    assert.ok(edge > 80 && dark === edge, `${dark} of ${edge} edge pixels are outline`)
+    assert.ok(solid <= 2, `the outline is thick in ${solid} places`)
+    assert.equal(look.skin.skin.lines?.length, 1)
+  }
+})
+
+test('views are brought to one height, and to the height of the pixel art among them', () => {
+  const heights = (views: Standing[], height?: number): number[] => {
+    const { normalised, look } = importCharacter({ ...marksOf(views), height }, views)
+    assert.deepEqual(normalised.views.flatMap(({ problems }) => problems), [])
+    return views.map(({ name }) => {
+      const { joints } = (look.skin.skin.views as Record<string, { joints: Record<string, Point> }>)[name]
+      return -joints.headTop[1]
+    })
+  }
+  const both = heights([standingViews('knight', 90)[0], standingViews('knight', 76)[2]])
+  assert.ok(both.every(height => Math.abs(height - 48) <= 2), both.join())
+  const mixed = [KNIGHT[0], illustrated(KNIGHT[2])]
+  const [sprite, drawnSide] = heights(mixed)
+  assert.equal(sprite, heights([KNIGHT[0]])[0])
+  assert.ok(Math.abs(sprite - drawnSide) <= 2, `${sprite} and ${drawnSide}`)
+  assert.throws(() => heights(mixed, 60), /view front is only \d+ px tall and 60 px are asked for/)
+})
+
+test('art a pixel under the wanted height is converted at its own height', () => {
+  const small = illustrated(KNIGHT[0], 1)
+  const grainy = { ...small, image: damaged(small.image, { factor: 1, noise: 12 }) }
+  const heightAt = (height: number): number => {
+    const { normalised } = importCharacter({ ...marksOf([grainy]), height }, [grainy])
+    assert.equal(normalised.views[0].kind, 'converted')
+    return normalised.height
+  }
+  const own = heightAt(52)
+  assert.ok(own < 52)
+  assert.equal(heightAt(own + 1), own)
+})
+
+test('eyes lost beside hair of a like colour are still named', () => {
+  const art = edited(illustrated(KNIGHT[0]), image => {
+    const { headTop: [x, y], head: [, neck] } = KNIGHT[0].points
+    bar(image, 12 * x - 60, 12 * y, 120, 6 * (neck - y) - 10, 0x182868)
+  })
+  for (const height of [16, 18, 20]) {
+    const { conversion } = importCharacter({ ...marksOf([art]), height }, [art])
+    assert.equal(conversion?.lost.filter(({ rgb }) => rgb === EYE).length, 2, `${height} px`)
+  }
+})
+
+test('a thin part that disappears is named, and a detached piece stays', () => {
+  const art = edited(illustrated(KNIGHT[0]), image => {
+    bar(image, 2, 200, 3, 200)
+    bar(image, 300, 4, 60, 30)
+  })
+  const { conversion, normalised } = importCharacter(marksOf([art]), [art])
+  assert.deepEqual(conversion?.lost.map(({ at }) => at.map(v => Math.round(v / 100))), [[0, 3]])
+  const { image, scale, origin } = normalised.views[0]
+  const [x, y] = [Math.floor((330 - origin[0]) / scale), Math.floor((19 - origin[1]) / scale)]
+  assert.equal(getPixel(image, x, y), 0x808080)
+})
+
+test('a view copied to the other side of the body has the limbs on their own sides', () => {
+  for (const view of KNIGHT.slice(0, 2)) {
+    const { look } = importCharacter(marksOf([view]), [view])
+    const { front, back } = look.skin.skin.views as Record<string, { joints: Record<string, Point> }>
+    assert.ok(front.joints.shoulderL[0] > front.joints.shoulderR[0])
+    assert.ok(back.joints.shoulderL[0] < back.joints.shoulderR[0])
+  }
+})
+
 test('input that cannot become a character is refused by name', () => {
-  const tall = standingViews('knight', 90)
-  assert.throws(() => importCharacter(marksOf(tall), tall), /view front is \d+ art pixels tall and at most 64/)
+  const tiny = [illustrated(KNIGHT[0], 1)]
+  assert.throws(() => importCharacter({ ...marksOf(tiny), height: 60 }, tiny), /view front is only \d+ px tall/)
   const changed = (change: (points: Record<string, Point>) => void): Marks => {
     const marks = marksOf(KNIGHT)
     change((marks.views.front as { points: Record<string, Point> }).points)

@@ -1,3 +1,5 @@
+import { getPixel, TRANSPARENT } from '../image.ts'
+import type { Image } from '../image.ts'
 import { hypotOf, packed, unpacked } from './samples.ts'
 import type { Rgb } from './samples.ts'
 
@@ -16,6 +18,17 @@ function linear (channel: number): number {
 }
 
 const LINEAR = Array.from({ length: 256 }, (_, v) => linear(v))
+
+export function coloursIn (image: Image): Map<number, number> {
+  const counts = new Map<number, number>()
+  for (let y = 0; y < image.height; y++) {
+    for (let x = 0; x < image.width; x++) {
+      const rgb = getPixel(image, x, y)
+      if (rgb !== TRANSPARENT) counts.set(rgb, (counts.get(rgb) ?? 0) + 1)
+    }
+  }
+  return counts
+}
 
 export function okLab (rgb: number): Lab {
   const [r, g, b] = unpacked(rgb).map(v => LINEAR[v])

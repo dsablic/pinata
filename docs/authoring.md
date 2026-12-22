@@ -87,7 +87,12 @@ images and marks the joints in pixels of each image:
   placed there from the other views, so mark every joint you can see.
 - A view may give `widths` (part name to pixels) when a part is much thicker than its neighbours and the cut gives it
   too little.
-- The art is at most 64 art pixels tall. It may be enlarged, blurred or on a plain background.
+- Pixel art of up to 64 art pixels is kept as it is; it may be enlarged, blurred or on a plain background. Anything else
+  (an illustration, a render, taller pixel art) is converted to pixel art 48 px tall with up to 16 colours and an
+  outline. `"height"` beside `"name"` in the points file sets another height, 16 to 64.
+- After a conversion, look at `inputs/comparison.png` (the character at the chosen height, 48 and 64 px) and clean the
+  sprites up in `skin.json`. A `lost detail` line names a small feature the height could not carry (an eye, a buckle),
+  where it was, and the height that keeps it.
 - `roundTrip` compares the character at rest with the art and must pass. It says nothing about where the parts were
   cut: look at `pinata render` or an export for that. The `to draw` lines name what the art did not
   show: the filled-in pixels under other parts, and the missing views, which start as copies of the nearest one. Edit

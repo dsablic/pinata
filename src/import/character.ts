@@ -17,17 +17,23 @@ import { bonesOf, cutParts, layerOf, widthsOf } from './cut.ts'
 import { figuresOf } from './figures.ts'
 import { fitJoints, fittedPackage, groundUnder, restPixel, swappedSides, worstHeight, yawOf } from './fit.ts'
 import type { Joints, Placed, Views } from './fit.ts'
+import { recoloured } from './convert.ts'
+import { conversionOf, DEFAULT_HEIGHT } from './conversion.ts'
+import type { Conversion } from './conversion.ts'
 import { fillHidden, keyOf, lineOf, pointOf } from './hidden.ts'
 import type { Filled } from './hidden.ts'
-import { normalise } from './normalise.ts'
+import { MOST_HEIGHT_GAP, normalise } from './normalise.ts'
 import type { Normalised, NormalisedView, Source } from './normalise.ts'
+import { coloursIn, paletteOf } from './palette.ts'
 import type { Marks, MarkedView, Point } from './points.ts'
+import { medianOf } from './samples.ts'
 
 export type Hidden = { view: ViewName, part: string, invented: number, seen: number }
 export type RoundTrip = { view: ViewName, changed: number }
 export type Imported = {
   files: StarterFiles
   look: Skinned
+  conversion?: Conversion
   views: Partial<Record<ViewName, Image>>
   normalised: Normalised
   hidden: Hidden[]
@@ -38,6 +44,7 @@ export type Imported = {
 
 const KEYS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
 const SIDE = VIEWS.indexOf('side')
+const TOO_THIN = 'the art there is too thin for this height; set a larger "height" or draw that part wider'
 const OUTLINED_SHARE = 0.7
 const SOLE_REACH = 3
 const ARMS = ['L', 'R'].map(side => {
@@ -165,6 +172,17 @@ function grounded (joints: Joints, { parts, joints: drawnAt }: CutView, view: Vi
   return { ...drawnAt, ...Object.fromEntries(lowered) }
 }
 
+function otherSide<T> (named: Record<string, T>): Record<string, T> {
+  const swapped = (name: string): string => name.replace(/[LR]$/, side => side === 'L' ? 'R' : 'L')
+  return Object.fromEntries(Object.entries(named).map(([name, value]) => [swapped(name), value]))
+}
+
+function seenFrom (cut: CutView, from: ViewName, view: ViewName): CutView {
+  const facing = (name: ViewName): number => Math.sign(SIDE - VIEWS.indexOf(name))
+  if (facing(from) * facing(view) !== -1) return cut
+  return { ...cut, parts: otherSide(cut.parts), joints: otherSide(cut.joints) }
+}
+
 function nearestView (view: ViewName, drawn: ViewName[]): ViewName {
   const at = VIEWS.indexOf(view)
   const away = (other: ViewName): [number, number] => {
@@ -203,13 +221,6 @@ export function changedShare (art: Art, drawn: Image, box: Camera): number {
   return changed / opaque
 }
 
-function refuseUnread (views: NormalisedView[]): void {
-  const unread = views.filter(({ kind }) => kind === 'no grid')
-  if (unread.length === 0) return
-  const names = unread.map(({ name }) => name).join(', ')
-  throw new Error(`no pixel grid found in ${names}: give pixel art of at most ${MAX_SPRITE_SIZE} art pixels tall`)
-}
-
 function refuseUnloadable (input: unknown, mannequin: Mannequin): Skin {
   const { value, errors } = validateSkin(input)
   const all = value === undefined ? errors : checkSkin(value, mannequin)
@@ -217,36 +228,83 @@ function refuseUnloadable (input: unknown, mannequin: Mannequin): Skin {
   return value
 }
 
-function refuseUncuttable (arts: Map<ViewName, Art>): void {
+function refuseMisplaced (arts: Map<ViewName, Art>, remedy: string): void {
   const problems = [...arts].flatMap(([view, { image, placed, tall }]) => {
-    if (tall > MAX_SPRITE_SIZE) {
-      return [`view ${view} is ${tall} art pixels tall and at most ${MAX_SPRITE_SIZE} can be cut: give smaller art`]
-    }
+    const reach = Math.max(1, Math.round(tall / MAX_SPRITE_SIZE))
     const swapped = swappedSides(view, placed.points).map(joint => {
       return `view ${view}: ${joint}L and ${joint}R are swapped or on one column: L is the character's own left`
     })
-    const off = Object.entries(placed.points).filter(([, at]) => !isOnFigure(image, at)).map(([joint]) => {
-      return `view ${view}: point '${joint}' is off the figure: move it onto the art`
+    const off = Object.entries(placed.points).filter(([, at]) => !isOnFigure(image, at, reach)).map(([joint]) => {
+      return `view ${view}: point '${joint}' is off the figure: ${remedy}`
     })
     return [...swapped, ...off]
   })
   if (problems.length > 0) throw new Error(problems.join('\n'))
 }
 
-function isOnFigure (image: Image, [cx, cy]: Point): boolean {
-  const near = [-1, 0, 1]
+function isOnFigure (image: Image, [cx, cy]: Point, reach: number): boolean {
+  const near = Array.from({ length: 2 * reach + 1 }, (_, i) => i - reach)
   return near.some(dy => near.some(dx => getPixel(image, cx + dx, cy + dy) !== TRANSPARENT))
 }
 
-export function importCharacter (marks: Marks, images: Source[]): Imported {
-  const normalised = normalise(images, { colours: MAX_DRAWN_COLOURS })
-  const drawn = VIEWS.filter(view => marks.views[view] !== undefined)
-  const arts = new Map(drawn.map((view): [ViewName, Art] => {
-    const found = normalised.views.find(({ name }) => name === view) as NormalisedView
-    return [view, artOf(marks.views[view] as MarkedView, found)]
+function artsOf (marks: Marks, { views }: Normalised, remedy = 'move it onto the art'): Map<ViewName, Art> {
+  const arts = new Map(VIEWS.flatMap((view): [ViewName, Art][] => {
+    const marked = marks.views[view]
+    const found = views.find(({ name }) => name === view)
+    return marked === undefined || found === undefined ? [] : [[view, artOf(marked, found)]]
   }))
-  refuseUnread(normalised.views)
-  refuseUncuttable(arts)
+  refuseMisplaced(arts, remedy)
+  return arts
+}
+
+function refuseEnlarging (arts: Map<ViewName, Art>, names: string[], height: number): void {
+  const small = [...arts].filter(([view, { tall }]) => names.includes(view) && tall < (1 - MOST_HEIGHT_GAP) * height)
+  if (small.length === 0) return
+  const said = small.map(([view, { tall }]) => {
+    return `view ${view} is only ${tall} px tall and ${height} px are asked for: give larger art or a lower "height"`
+  })
+  throw new Error(said.join('\n'))
+}
+
+type Sizing = { height: number, chosen: NormalisedView[] }
+
+function sizingOf ({ views }: Normalised, arts: Map<ViewName, Art>, asked: number | undefined): Sizing {
+  const tall = ({ name }: NormalisedView): number => (arts.get(name as ViewName) as Art).tall
+  const unread = views.filter(({ kind }) => kind === 'no grid')
+  const gridded = views.filter(({ kind }) => kind !== 'no grid').map(tall)
+  const natural = Math.max(0, ...gridded)
+  const lower = asked !== undefined && asked < (1 - MOST_HEIGHT_GAP) * natural
+  const whole = gridded.length === 0 || natural > MAX_SPRITE_SIZE || lower
+  if (asked !== undefined) refuseEnlarging(arts, views.map(({ name }) => name), asked)
+  const chosen = whole ? views : unread
+  const wanted = whole ? asked ?? DEFAULT_HEIGHT : medianOf(gridded)
+  if (!whole) refuseEnlarging(arts, chosen.map(({ name }) => name), wanted)
+  return { chosen, height: Math.min(wanted, ...chosen.map(tall)) }
+}
+
+function sized (marks: Marks, normalised: Normalised): { normalised: Normalised, conversion?: Conversion } {
+  const arts = artsOf(marks, normalised)
+  const { height, chosen } = sizingOf(normalised, arts, marks.height)
+  if (chosen.length === 0) return { normalised }
+  const subjects = chosen.map(view => {
+    const { placed: { ground }, tall } = arts.get(view.name as ViewName) as Art
+    const { points } = marks.views[view.name as ViewName] as MarkedView
+    return { view, points, figure: { image: view.image, ground, tall } }
+  })
+  const { views: made, conversion } = conversionOf(subjects, height)
+  const views = normalised.views.map(view => made.find(({ name }) => name === view.name) ?? view)
+  const colours = paletteOf(views.map(({ image }) => ({ counts: coloursIn(image), same: 0 })), MAX_DRAWN_COLOURS)
+  const shared = views.map(view => ({ ...view, image: recoloured(view.image, colours.nearest) }))
+  return {
+    normalised: { views: shared, palette: colours.colours, coloursFound: colours.found, height },
+    conversion
+  }
+}
+
+export function importCharacter (marks: Marks, images: Source[]): Imported {
+  const { normalised, conversion } = sized(marks, normalise(images, { colours: MAX_DRAWN_COLOURS }))
+  const drawn = VIEWS.filter(view => marks.views[view] !== undefined)
+  const arts = artsOf(marks, normalised, conversion && TOO_THIN)
   const views: Views = Object.fromEntries([...arts].map(([view, { placed }]) => [view, placed]))
   const joints = fitJoints(views)
   const [first] = arts.values()
@@ -261,7 +319,8 @@ export function importCharacter (marks: Marks, images: Source[]): Imported {
   const missing = VIEWS.filter(view => !arts.has(view))
   const copied = Object.fromEntries(missing.map(view => [view, nearestView(view, drawn)]))
   const skinViews = Object.fromEntries(VIEWS.map(view => {
-    const cut = cuts.get(copied[view] ?? view) as CutView
+    const from = copied[view] ?? view
+    const cut = seenFrom(cuts.get(from) as CutView, from, view)
     const drawnAt = copied[view] === undefined ? cut.joints : grounded(joints, cut, view)
     return [view, { parts: layered(cut.parts, view), joints: drawnAt }]
   }))
@@ -279,6 +338,7 @@ export function importCharacter (marks: Marks, images: Source[]): Imported {
     normalised,
     hidden: [...cuts.values()].flatMap(cut => cut.hidden),
     copied,
+    conversion,
     look,
     roundTrip: [...arts].map(([view, art]) => ({ view, changed: changedShare(art, restImage(look, view, box), box) })),
     misfit: worstHeight(joints, views)

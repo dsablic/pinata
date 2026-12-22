@@ -112,5 +112,10 @@ side and back standing frames, with the points marked by an agent:
 - The walk's stride is short beside the LPC hand animation: it follows the leg length, and LPC legs are 28% of the
   height and are stretched by hand in the walk.
 
-Open in batch A: art with no grid or too tall (conversion at a chosen height, the size comparison and its warning), the
-view guides, and the cut on a CC0 character, an image-model character and an illustration.
+- Art with no grid or too tall is converted at a chosen body height, with the comparison sheet and the lost-detail
+  lines. A CC0 vector character (Kenney's modular pack, front view, 588 px) converts at 48 px with its eyes, brows and
+  mouth, imports with no pixel differing and walks; at 24 px both eyes and both brows are named as lost.
+- An independent review of the conversion reproduced ten defects, among them a crash on art just under the wanted
+  height, views left at two heights, thin outlines broken up and losses that went unnamed. They are fixed and tested.
+
+Open in batch A: the view guides, and the cut on a CC0 sprite and an image-model character.

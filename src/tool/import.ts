@@ -3,11 +3,15 @@ import { dirname, join, resolve } from 'node:path'
 import { formatErrors } from '../formats/validate.ts'
 import { importCharacter } from '../import/character.ts'
 import type { Imported } from '../import/character.ts'
+import type { Conversion } from '../import/conversion.ts'
 import { validateMarks } from '../import/points.ts'
 import type { Marks } from '../import/points.ts'
 import { decodePng } from '../png/decode.ts'
 import { encodePng } from '../png/encode.ts'
+import { sheet } from '../diagnostics/images.ts'
+import type { SheetCell } from '../diagnostics/images.ts'
 import { writeOutput } from '../diagnostics/report.ts'
+import type { Image } from '../image.ts'
 import { messageOf } from './io.ts'
 import type { Invoke, Io } from './io.ts'
 import { isEmptyOrMissing } from './new.ts'
@@ -17,7 +21,31 @@ export const importUsage = (invoke: Invoke): string => `usage: ${invoke('import'
 const MOST_CHANGED = 0.02
 const MOST_MISFIT_PX = 3
 
-function summaryOf ({ normalised, roundTrip, misfit, hidden, copied }: Imported): { lines: string[], ok: boolean } {
+const SHEET = { scale: 4, gap: 8, background: 0xb8c8b8 }
+
+function hexOf (rgb: number): string {
+  return `#${rgb.toString(16).padStart(6, '0')}`
+}
+
+function conversionLines ({ height, native, sheet, lost }: Conversion): string[] {
+  const heights = sheet.map(sized => sized.height).join(', ')
+  return [
+    `converted to pixel art ${height} px tall; compare ${heights} px in inputs/comparison.png and clean up skin.json`,
+    ...lost.map(({ view, near, at, rgb, keptAt }) => {
+      const larger = keptAt === undefined ? '' : `, or set "height": ${keptAt}, which keeps it`
+      const kept = `redraw it${native ? ', or leave "height" out to keep the art as it is' : larger}`
+      return `lost detail: ${view} near ${near}, ${hexOf(rgb)} at [${at.join(', ')}] of the image: ${kept}`
+    })
+  ]
+}
+
+function comparisonOf ({ sheet: sizes }: Conversion): Image {
+  const cellOf = (image: Image): SheetCell => ({ image, anchor: [0, 0] })
+  return sheet(sizes.map(({ images }) => images.map(cellOf)), SHEET)
+}
+
+function summaryOf (imported: Imported): { lines: string[], ok: boolean } {
+  const { conversion, normalised, roundTrip, misfit, hidden, copied } = imported
   const problems = normalised.views.flatMap(view => view.problems.map(problem => `PROBLEM ${view.name}: ${problem}`))
   const notes = normalised.views.flatMap(view => view.notes.map(note => `note: ${view.name}: ${note}`))
   const trips = roundTrip.map(({ view, changed }) => {
@@ -33,6 +61,7 @@ function summaryOf ({ normalised, roundTrip, misfit, hidden, copied }: Imported)
     ok: problems.length === 0 && roundTrip.every(({ changed }) => changed <= MOST_CHANGED),
     lines: [
       ...problems,
+      ...(conversion === undefined ? [] : conversionLines(conversion)),
       ...notes,
       ...trips,
       `palette: ${normalised.palette.length}${reduced} colours; height: ${normalised.height} px`,
@@ -84,6 +113,9 @@ export function runImport (argv: string[], io: Io, invoke: Invoke): number {
     }
     for (const [view, image] of Object.entries(imported.views)) {
       writeOutput(join(out, 'inputs', `${view}.png`), encodePng(image))
+    }
+    if (imported.conversion !== undefined) {
+      writeOutput(join(out, 'inputs', 'comparison.png'), encodePng(comparisonOf(imported.conversion)))
     }
     const { lines, ok } = summaryOf(imported)
     const summary = lines.join('\n')

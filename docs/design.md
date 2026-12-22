@@ -2031,6 +2031,29 @@ runs the first step alone: images of one character in, one pixel per art pixel o
   stretch it. Marks of one or two pixels left by a removed background are deleted and counted in the summary; on art
   with its own transparency they are kept. Two figures of similar size are reported as a sheet.
 
+### `convert.ts`, `conversion.ts`
+
+- Art with no pixel grid, art over 64 px and art taller than an asked `height` is redrawn smaller. The importer does it
+  after the marks are read, since the height is the body's, from the head top to the soles: measured on the whole
+  figure, a raised sword would shrink the character. Every view gets the same body height.
+- When only some views lack a grid they are brought to the height of the others, which stay as drawn. Art within 8% of
+  the asked height is left as it is, since resampling clean pixel art by a pixel or two only spoils it; art smaller
+  than that is refused, never enlarged.
+- An image of thousands of colours (grain, paint) is grouped into steps of 8 per channel before the palette is found;
+  clustering every colour took a minute on a large image.
+- The source is first reduced to its palette (15 colours and the outline), then each art pixel takes the colour with
+  the most votes among the source pixels it covers. Averaging would give blurred edges and colours of its own.
+- Votes count more for a colour far from its surroundings (`CONTRAST_PULL = 3`), or eyes and brows of about one art
+  pixel are outvoted by the skin. At 6 they spread to cells they barely touch.
+- An outline ring is added outside the body in a darkened tone of the darkest colour. Art with its own outline (70% of
+  the edge dark, looking past the light fringe a removed background leaves) gets none: its edge pixels take the
+  outline's colour instead, since a line thinner than an art pixel would survive only in pieces.
+- A lost detail is a compact patch of one colour, set off from what surrounds it, with no art pixel of a like colour
+  that is mainly its own: an eye beside dark hair is not seen in the hair. A thin part with nothing drawn within an art
+  pixel of it is named too.
+  The least size counts against the body (0.35 of a pixel at 64 px), not the chosen height: otherwise the smaller the
+  height, the fewer losses are named.
+
 ### `points.ts`
 
 - Every joint must be marked in at least one view, since a guessed joint cuts the art in the wrong place unnoticed. The
@@ -2096,6 +2119,8 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 - The resting frame is drawn as an export draws it and compared with the art before its colours were reduced (after,
   when the art is noisy), extra and missing pixels both counted. The cut only shares pixels out, so this cannot see
   a bad cut; the score above does.
+- A view copied across the side view (front to back, or a three-quarter one to its opposite) swaps left and right, so
+  each limb is on its own side.
 - In a view copied from another, each foot is set on its own ground: an artist draws the far foot of a side view higher
   for its depth, which floats it in a three-quarter view. Drawn views keep their feet where the artist put them.
 - The ground is the lowest sole under the marked ankles and toes, not the lowest pixel, which may be a weapon.

@@ -3,16 +3,17 @@ import type { Image } from '../image.ts'
 import { MAX_COLOURS } from '../formats/skin.ts'
 import { cutBackground } from './background.ts'
 import type { Background } from './background.ts'
+import { recoloured } from './convert.ts'
 import { figuresOf, without } from './figures.ts'
 import type { Figures } from './figures.ts'
 import { CLEAR_COHERENCE, EXACT, gridsOf } from './grid.ts'
 import type { Grid } from './grid.ts'
-import { paletteOf } from './palette.ts'
+import { coloursIn, paletteOf } from './palette.ts'
 import { isClear, medianOf, noiseOf, packed, rgbAt } from './samples.ts'
 import type { Rgb } from './samples.ts'
 
 export type Source = { name: string, image: Image }
-export type ViewKind = 'sprite' | 'upscaled' | 'no grid'
+export type ViewKind = 'sprite' | 'upscaled' | 'no grid' | 'converted'
 export type NormalisedView = {
   name: string
   image: Image
@@ -34,9 +35,11 @@ export type Normalised = {
 }
 export type NormaliseOptions = { colours?: number }
 
+export const NO_GRID = 'no pixel grid found'
+export const OTHER_HEIGHT = 'where the other views share'
 const MOST_SPRITE_HEIGHT = 160
 const MOST_SPRITE_COLOURS = 64
-const MOST_HEIGHT_GAP = 0.08
+export const MOST_HEIGHT_GAP = 0.08
 const CELL_MIDDLE = 0.17
 const MOST_MIDDLE = 1.6
 const LEAST_VOTE = 0.45
@@ -53,17 +56,6 @@ type Read = {
   figures: Figures
   tall: number
   colours: number
-}
-
-function coloursIn (image: Image): Map<number, number> {
-  const counts = new Map<number, number>()
-  for (let y = 0; y < image.height; y++) {
-    for (let x = 0; x < image.width; x++) {
-      const rgb = getPixel(image, x, y)
-      if (rgb !== TRANSPARENT) counts.set(rgb, (counts.get(rgb) ?? 0) + 1)
-    }
-  }
-  return counts
 }
 
 function read (source: Source): Read {
@@ -125,17 +117,6 @@ function cellsOf ({ cut }: Read, { scale, left, top, coherence }: Grid): Cells {
   return { image: out, origin: [x0, y0], noise }
 }
 
-function recoloured (image: Image, nearest: (rgb: number) => number): Image {
-  const out = createImage(image.width, image.height)
-  for (let y = 0; y < image.height; y++) {
-    for (let x = 0; x < image.width; x++) {
-      const rgb = getPixel(image, x, y)
-      if (rgb !== TRANSPARENT) setPixel(out, x, y, nearest(rgb))
-    }
-  }
-  return out
-}
-
 function agreedHeight (reads: Read[]): number {
   const natural = reads.flatMap(view => {
     if (isSprite(view)) return [view.tall]
@@ -175,9 +156,9 @@ function problemsOf ({ view, kind, faint }: Draft, height: number, others: numbe
   const shared = medianOf(others)
   const off = kind !== 'no grid' && others.length > 0 && Math.abs(height - shared) > MOST_HEIGHT_GAP * shared
   return [
-    ...(kind === 'no grid' ? ['no pixel grid found'] : []),
+    ...(kind === 'no grid' ? [NO_GRID] : []),
     ...(faint ? ['the pixel grid is faint and was read from the height of the other views; check the colours'] : []),
-    ...(off ? [`is ${height} px tall where the other views share ${shared} px`] : []),
+    ...(off ? [`is ${height} px tall ${OTHER_HEIGHT} ${shared} px`] : []),
     ...(figures.length > 1 ? [`holds ${figures.length} separate figures; give one character per image`] : []),
     ...(view.cut.kept ? ['a large area in the background\'s colour lies inside the character and was kept'] : []),
     ...(view.cut.background === 'none' ? ['the background could not be told from the character'] : [])

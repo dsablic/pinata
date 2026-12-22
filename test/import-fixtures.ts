@@ -3,7 +3,7 @@ import { loadCharacter, readJson } from '../src/formats/character.ts'
 import type { Character } from '../src/formats/character.ts'
 import { validateSkin, VIEWS } from '../src/formats/skin.ts'
 import type { Skin } from '../src/formats/skin.ts'
-import { createImage, getPixel, TRANSPARENT, upscale } from '../src/image.ts'
+import { createImage, getPixel, setPixel, TRANSPARENT, upscale } from '../src/image.ts'
 import type { Image } from '../src/image.ts'
 import type { Source } from '../src/import/normalise.ts'
 import { JOINTS } from '../src/import/points.ts'
@@ -106,4 +106,39 @@ export function damaged (image: Image, { factor, background, blur = 1, noise = 0
 export const plain = (rgb: number) => (): number => rgb
 export const checkered = (size: number) => (x: number, y: number): number => {
   return (Math.floor(x / size) + Math.floor(y / size)) % 2 === 0 ? 0xffffff : 0xcccccc
+}
+
+export const EYE = 0x203080
+
+export function illustrated ({ name, image, points: small }: Standing, factor = 12, eye = 0.7): Standing {
+  const points = Object.fromEntries(Object.entries(small).map(([joint, [x, y]]): [string, Point] => {
+    return [joint, [x * factor, y * factor]]
+  }))
+  const out = createImage(image.width * factor, image.height * factor)
+  const line = (from: string, to: string, radius: number, rgb: number): void => {
+    const [[ax, ay], [bx, by]] = [points[from], points[to]]
+    const [dx, dy] = [bx - ax, by - ay]
+    for (let i = 0; i < out.width * out.height; i++) {
+      const [x, y] = [i % out.width, Math.floor(i / out.width)]
+      const along = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)))
+      if (Math.hypot(x - ax - along * dx, y - ay - along * dy) <= radius * factor) setPixel(out, x, y, rgb)
+    }
+  }
+  for (const side of ['L', 'R']) {
+    line(`hip${side}`, `ankle${side}`, 3, 0x4060c0)
+    line(`ankle${side}`, `toe${side}`, 2.5, 0x704020)
+    line(`shoulder${side}`, `wrist${side}`, 2.5, 0xd04040)
+    line(`wrist${side}`, `hand${side}`, 2.5, 0xf0c090)
+  }
+  line('chest', 'pelvis', 6, 0xd04040)
+  const [top, neck] = [points.headTop, points.head]
+  points.skull = [neck[0], Math.round((top[1] + neck[1]) / 2)]
+  line('skull', 'skull', (neck[1] - top[1]) / 2 / factor, 0xf0c090)
+  for (const dx of [-3, 3]) {
+    points.eye = [points.skull[0] + dx * factor, points.skull[1]]
+    line('eye', 'eye', eye, EYE)
+  }
+  delete points.skull
+  delete points.eye
+  return { name, image: out, points, partAt: () => undefined }
 }

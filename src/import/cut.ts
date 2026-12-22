@@ -3,13 +3,15 @@ import type { ViewName } from '../formats/skin.ts'
 import { getPixel, TRANSPARENT } from '../image.ts'
 import type { Image } from '../image.ts'
 import { ARM_LAYERS, NEAR_ARM_LAYER } from '../style/skins.ts'
+import { counterpart } from '../style/views.ts'
 import { okLab } from './palette.ts'
 import type { Point } from './points.ts'
 
 export type Owned = Map<string, Set<number>>
-export type Bone = { name: string, a: Point, b: Point, width: number }
+export type Bone = { name: string, a: Point, b: Point, width: number, start?: number }
 
 const EDGE_COST = 8
+const FAR_START = 0.5
 const DIAGONAL = Math.SQRT2
 const THREAD_ROUNDS = 8
 
@@ -116,11 +118,11 @@ export function cutParts (image: Image, bones: Bone[]): Owned {
   const cost = new Float64Array(width * height).fill(Infinity)
   const owner = new Int16Array(width * height).fill(-1)
   const open = new Set<number>()
-  bones.forEach(({ a, b }, index) => {
+  bones.forEach(({ a, b, start = 0 }, index) => {
     for (const [x, y] of line(a, b)) {
       if (getPixel(image, x, y) === TRANSPARENT) continue
       const at = y * width + x
-      cost[at] = 0
+      cost[at] = start
       owner[at] = index
       open.add(at)
     }
@@ -169,4 +171,14 @@ export function layerOf (part: string, view: ViewName): number {
   const near = NEAR_IN[view] === undefined || side === NEAR_IN[view]
   const arm = /Arm|arm/.test(part)
   return base + (arm ? (near ? NEAR_ARM_LAYER : NEAR_ARM_LAYER - ARM_LAYERS) : near ? -10 : -20)
+}
+
+export function nearFirst (bones: Bone[], view: ViewName): Bone[] {
+  return bones.map(bone => {
+    const other = bones.find(({ name }) => name === counterpart(bone.name))
+    if (other === undefined || layerOf(other.name, view) <= layerOf(bone.name, view)) return bone
+    const gap = (p: Point, q: Point): number => Math.hypot(p[0] - q[0], p[1] - q[1])
+    const apart = (gap(bone.a, other.a) + gap(bone.b, other.b)) / 2
+    return { ...bone, start: FAR_START * Math.max(0, 1 - apart / other.width) }
+  })
 }

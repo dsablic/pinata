@@ -120,5 +120,12 @@ side and back standing frames, with the points marked by an agent:
 
 - `import` writes a guide for each missing view and a points file for all five. From one front view the unpainted guides
   import with no pixel differing, on both LPC characters and the CC0 illustration.
+- The illustration's four missing views were painted over its guides and imported with no pixel differing. Its side view
+  showed that limbs drawn on top of each other were split between them, so the near one takes the pixels and the far one
+  is a copy.
 
-Open in batch A: the cut on a CC0 sprite and an image-model character.
+- Two CC0 sprites import with no pixel differing: a 31 px character from its front, side and back frames, and a 63 px
+  caped hero from the front. `check` fails the small one on `kneeSpeedDegPerSec` (799 against 600), `idleFootMisses` (4)
+  and the three-quarter copies, and its short legs make the walk hard to read beside its own hand animation.
+
+Open in batch A: an image-model character, and the small sprite's failing gates.

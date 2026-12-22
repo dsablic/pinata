@@ -1485,6 +1485,10 @@ Plan: [page world](plans/2026-10-31-page-world.md).
   step in every direction, and not a repeated frame (see the loop gate), wins. A pose-only cut passed the gate in some
   directions and missed it in others, because the seam of a good loop is about one usual step: only the pixels say which
   cut is below it.
+- A candidate is given up at the first direction that already makes it no better than the best so far, since further
+  directions can only make it worse, and that direction is tried first for the next one. The result is the same as
+  drawing every direction. It saves most where many candidates fail (an illustration's idle), and nothing where the
+  first one passes.
 - When no closed candidate passes, the best closed one (not a repeated frame first, then the lowest worst ratio) is
   compared on the same pixel measure with the best of the unclosed candidates, judged on one drawing of the raw window,
   and the better is taken; the closed one keeps a tie. Closing can make a span worse on the pixels (the offset changes
@@ -2097,7 +2101,13 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 - Scored on the knight, rogue and dwarf, whose true parts are known, 78% of the pixels go to the right part (63 to 88%
   by view, side views lowest). Most of the rest lie one part along a limb or at the hip line. The price of a colour
   change adds under one point there. A robe over the legs (the wizard, 59%) is beyond this cut.
-- Where bones cross, the nearer part takes the pixels. Pieces no bone reaches join the part nearest to them, so no
+- Where bones cross, the nearer part takes the pixels. A far limb whose bone lies less than its width from the near
+  one's also starts at a cost (`FAR_START`), the higher the closer they are. In a side view with both legs or arms
+  together the art shows one limb, and an even start split it lengthwise: a near boot without its heel, a far one made
+  of the other half. Costs from 0.25 to 2 score alike on the characters with known parts; at 0.25 an illustration's far
+  foot still kept a sliver of the near one. The price: a far foot seen as a strip narrower than about a third of its
+  width is taken for the near one's and drawn as a copy (the rogue's, from the side). An item cut with the near limb is
+  copied with it, so a sword held at the leg can show twice. Pieces no bone reaches join the part nearest to them, so no
   pixel is lost.
 - An outline between two parts can go to the wrong one as a line one pixel wide, which then sticks out when the part
   turns. A pixel in no 2x2 block of its part joins the neighbouring part it touches most, and so does a piece of a part
@@ -2107,10 +2117,14 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 ### `hidden.ts`
 
 - Pixels are only invented where a part above covers them at rest, so the resting frame stays the art. A limb mostly
-  hidden is copied from the other side; joints get a disc of the part's width; the torso and head are filled between
+  hidden is copied from the other side, after that side's own hidden pixels are filled, so a far foot has the heel the
+  near shin covers; joints get a disc of the part's width; the torso and head are filled between
   their outermost pixels in each row. Fills take the nearest colour that is not the outline, and their hidden edge gets
   the outline colour, so a part that comes free has an edge. Any colour nearly as dark as the outline counts as
   outline: LPC layers each bring their own near-black, and filling with one made hidden hands black.
+- A copied limb is moved to its own joint, which can put its inside on the edge of the figure. An invented pixel beside
+  an empty one is drawn in the outline colour, or the far limb has an open edge once the near one moves away. Art
+  without a dark outline gets no edges: its commonest edge colour is a shirt's or a leg's, not a line.
 
 ### `character.ts`
 

@@ -1,4 +1,6 @@
 import type { ViewName } from '../formats/skin.ts'
+import { TRANSPARENT } from '../image.ts'
+import { counterpart } from '../style/views.ts'
 import { layerOf } from './cut.ts'
 import type { Bone, Owned } from './cut.ts'
 import { okLab } from './palette.ts'
@@ -15,11 +17,6 @@ const WHOLE = ['torso', 'head']
 
 export const keyOf = (x: number, y: number): string => `${x},${y}`
 export const pointOf = (key: string): Point => key.split(',').map(Number) as Point
-
-function counterpartOf (name: string): string | undefined {
-  if (name.endsWith('L')) return `${name.slice(0, -1)}R`
-  return name.endsWith('R') ? `${name.slice(0, -1)}L` : undefined
-}
 
 function disc ([cx, cy]: Point, radius: number): Point[] {
   const reach = Math.ceil(radius)
@@ -65,29 +62,36 @@ export function lineOf (outline: number): IsLine {
 }
 
 export function fillHidden (
-  owned: Owned, colours: Pixels, bones: Bone[], view: ViewName, keys: string[], outline: number
+  owned: Owned, colours: Pixels, bones: Bone[], view: ViewName, keys: string[], outline: number | undefined
 ): Filled[] {
-  const isLine = lineOf(outline)
+  const isLine: IsLine = outline === undefined ? () => false : lineOf(outline)
   const above = new Map<string, number>()
   for (const [name, pixels] of owned) for (const at of pixels) above.set(keys[at], layerOf(name, view))
   const ownOf = (name: string): Pixels => {
     return new Map([...owned.get(name) ?? []].map(at => [keys[at], colours.get(keys[at]) as number]))
   }
-  return bones.map(({ name, a, b, width }) => {
+  const fill = ({ name, a, b, width }: Bone, other?: Bone): Filled => {
     const own = ownOf(name)
     const layer = layerOf(name, view)
+    const isEmpty = (key: string): boolean => (colours.get(key) ?? TRANSPARENT) === TRANSPARENT
     const isCovered = (key: string): boolean => !own.has(key) && (above.get(key) ?? -Infinity) > layer
     const invented: Pixels = new Map()
-    const other = bones.find(bone => bone.name === counterpartOf(name))
-    const copied = other === undefined ? new Map() : ownOf(other.name)
-    if (other !== undefined && own.size < LEAST_SEEN_SHARE * copied.size) {
-      for (const [key, rgb] of copied) {
+    if (other !== undefined) {
+      const whole = fill(other)
+      for (const [key, rgb] of [...whole.own, ...whole.invented]) {
         const [x, y] = pointOf(key)
         const to = keyOf(x + Math.round(a[0] - other.a[0]), y + Math.round(a[1] - other.a[1]))
         if (isCovered(to)) invented.set(to, rgb)
       }
     }
-    if (own.size === 0) return { name, own, invented }
+    const closeEdge = (): void => {
+      if (outline === undefined) return
+      for (const key of invented.keys()) if (besideOf(key).some(isEmpty)) invented.set(key, outline)
+    }
+    if (own.size === 0) {
+      closeEdge()
+      return { name, own, invented }
+    }
     const inside = insideOf(own, isLine)
     const candidates = WHOLE.includes(name) ? rowSpans(own) : [...disc(a, width / 2), ...disc(b, width / 2)]
     for (const at of candidates) {
@@ -99,10 +103,18 @@ export function fillHidden (
       return isLine(rgb) && besideOf(key).every(next => colourAt(next) !== undefined)
     })
     for (const [key] of buried) invented.set(key, nearestColour(own, inside, pointOf(key)))
+    closeEdge()
+    if (outline === undefined) return { name, own, invented }
     for (const key of [...own.keys(), ...invented.keys()]) {
       if (isLine(colourAt(key))) continue
       for (const next of besideOf(key)) if (isCovered(next) && !invented.has(next)) invented.set(next, outline)
     }
     return { name, own, invented }
+  }
+  const seen = (name: string): number => owned.get(name)?.size ?? 0
+  return bones.map(bone => {
+    const other = bones.find(({ name }) => name === counterpart(bone.name))
+    const isLittleSeen = other !== undefined && seen(bone.name) < LEAST_SEEN_SHARE * seen(other.name)
+    return fill(bone, isLittleSeen ? other : undefined)
   })
 }

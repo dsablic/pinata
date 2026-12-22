@@ -179,7 +179,7 @@ function period (found: Candidate[]): number {
 }
 
 type Scored = { c: Candidate, drawn: Frame[][], seams: Seam[] }
-type Drawer = { whole: () => Frame[][], span: (frames: Moment[], span: Span) => Frame[][] }
+type Drawer = { whole: () => Frame[][], lanes: Array<(frames: Moment[], span: Span) => Frame[]> }
 
 function worstRatio (seams: Seam[]): number {
   return Math.max(...seams.map(ratioOf))
@@ -198,10 +198,22 @@ function beats (a: Pick<Scored, 'seams'>, b: Pick<Scored, 'seams'>): boolean {
   return repeatedA === repeatedB ? worstRatio(a.seams) < worstRatio(b.seams) : repeatedB
 }
 
-function closedScore (frames: Moment[], c: Candidate, drawer: Drawer, holding: boolean): Scored {
+function closedScore (
+  frames: Moment[], c: Candidate, { lanes }: Drawer, holding: boolean, order: number[], best?: Scored
+): Scored | undefined {
   const span = { from: c.from, to: c.from + c.length }
-  const drawn = drawer.span(closed(frames, span), span)
-  return { c, drawn, seams: seamsOf(drawn, holding) }
+  const shut = closed(frames, span)
+  const drawn: Frame[][] = []
+  const seams: Seam[] = []
+  for (const lane of [...order]) {
+    drawn[lane] = lanes[lane](shut, span)
+    seams[lane] = seamsOf([drawn[lane]], holding)[0]
+    if (best !== undefined && !beats({ seams: Object.values(seams) }, best)) {
+      order.unshift(...order.splice(order.indexOf(lane), 1))
+      return undefined
+    }
+  }
+  return { c, drawn, seams }
 }
 
 function openScore (raw: Frame[][], c: Candidate, holding: boolean): Scored {
@@ -223,8 +235,10 @@ export function loopOf (
   const near = found.filter(f => Math.abs(f.length - base) <= PERIOD_SLACK)
     .sort((a, b) => a.miss - b.miss || a.from - b.from).slice(0, candidates)
   let best: Scored | undefined
+  const order = [...drawer.lanes.keys()]
   for (const c of near) {
-    const own = closedScore(frames, c, drawer, holding)
+    const own = closedScore(frames, c, drawer, holding, order, best)
+    if (own === undefined) continue
     if (passes(own)) return own.drawn
     if (best === undefined || beats(own, best)) best = own
   }
@@ -425,7 +439,7 @@ function drawerOf (subject: Subject, frames: Moment[], box: Camera, grounded: bo
   }
   return {
     whole: () => DIRECTIONS.map(direction => drawTake(subject, frames, direction, box, grounded)),
-    span: (shut, { from, to }) => lanes.map(lane => {
+    lanes: lanes.map(lane => (shut, { from, to }) => {
       const painting = paintingBefore(lane, from)
       const span = Array.from({ length: to - from }, (_, k) => from + k)
       return span.map(k => drawFrame(subject, shut, k, lane.direction, box, painting, grounded))

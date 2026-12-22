@@ -13,7 +13,7 @@ import { freshPainting, paintSprite } from '../page/sprite.ts'
 import type { Skinned } from '../page/sprite.ts'
 import type { Camera } from '../raster/camera.ts'
 import { turnToWorld } from '../world/yaw.ts'
-import { bonesOf, cutParts, layerOf, widthsOf } from './cut.ts'
+import { bonesOf, cutParts, layerOf, nearFirst, widthsOf } from './cut.ts'
 import { figuresOf } from './figures.ts'
 import { facingOf, fitJoints, fittedPackage, groundUnder, restPixel, swappedSides, worstHeight, yawOf } from './fit.ts'
 import type { Joints, Placed, Views } from './fit.ts'
@@ -126,12 +126,16 @@ function commonest (counts: Map<number, number>): number {
   return [...counts].reduce((best, one) => one[1] > best[1] ? one : best)[0]
 }
 
+function isDark (rgb: number): boolean {
+  return okLab(rgb)[0] <= LINE_LIGHTNESS
+}
+
 function linesOf (arts: Art[], letters: Map<number, string>): string[] {
   const edges = arts.map(({ image }) => edgesOf(image))
   const counts = new Map<number, number>()
   for (const [rgb, count] of edges.flatMap(edge => [...edge])) counts.set(rgb, (counts.get(rgb) ?? 0) + count)
   const outline = outlineOf(counts)
-  if (okLab(outline)[0] > LINE_LIGHTNESS) return []
+  if (!isDark(outline)) return []
   const isLine = lineOf(outline)
   const drawn = [...counts].reduce((sum, [rgb, count]) => isLine(rgb) ? sum + count : sum, 0)
   if (drawn < OUTLINED_SHARE * [...counts.values()].reduce((sum, count) => sum + count, 0)) return []
@@ -155,7 +159,9 @@ function cutView (view: ViewName, art: Art, joints: Joints, letters: Map<number,
   const colours = new Map(keys.map((key, i) => [key, getPixel(image, i % image.width, Math.floor(i / image.width))]))
   const local = (p: Point): Point => [p[0] - centre, p[1] - ground]
   const placed = all.map(bone => ({ ...bone, a: local(bone.a), b: local(bone.b) }))
-  const filled = fillHidden(cutParts(image, all), colours, placed, view, keys, outlineOf(edgesOf(image)))
+  const owned = cutParts(image, nearFirst(all, view))
+  const outline = outlineOf(edgesOf(image))
+  const filled = fillHidden(owned, colours, placed, view, keys, isDark(outline) ? outline : undefined)
   const sprites = filled.map((part): [string, SkinPart] => {
     const { a, b } = parts.find(({ name }) => name === part.name) as { a: string, b: string }
     const pivots = [local(fitted[a]), local(fitted[b])]

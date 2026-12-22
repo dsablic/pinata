@@ -11,7 +11,8 @@ import { createImage, getPixel, parseHex, setPixel, TRANSPARENT, upscale } from 
 import type { Image } from '../src/image.ts'
 import { importCharacter } from '../src/import/character.ts'
 import type { Imported } from '../src/import/character.ts'
-import { bonesOf, cutParts, widthsOf } from '../src/import/cut.ts'
+import type { ViewName } from '../src/formats/skin.ts'
+import { bonesOf, cutParts, nearFirst, widthsOf } from '../src/import/cut.ts'
 import { figuresOf } from '../src/import/figures.ts'
 import { camera } from '../src/import/fit.ts'
 import type { Guide } from '../src/import/guides.ts'
@@ -117,7 +118,7 @@ test('the cut gives most pixels to the part they were drawn for', () => {
   const { parts } = biped()
   const names = new Set(parts.map(({ name }) => name))
   const shares = KNIGHT.map(({ name, image, points, partAt }) => {
-    const owned = cutParts(image, bonesOf(parts, points, widthsOf(points, 48)))
+    const owned = cutParts(image, nearFirst(bonesOf(parts, points, widthsOf(points, 48)), name as ViewName))
     const judged = [...owned].flatMap(([part, pixels]) => [...pixels].flatMap(at => {
       const source = partAt(at % image.width, Math.floor(at / image.width)) ?? ''
       const drawnFor = SAME_PART[source] ?? source
@@ -127,6 +128,51 @@ test('the cut gives most pixels to the part they were drawn for', () => {
   })
   for (const { name, share } of shares) assert.ok(share >= 0.6, `${name}: ${share}`)
   assert.ok(shares.reduce((sum, { share }) => sum + share, 0) / shares.length >= 0.75, JSON.stringify(shares))
+})
+
+test('limbs marked a pixel apart belong to the near one, and the far one is filled in from it', () => {
+  const [, , side] = KNIGHT
+  const doubled = Object.entries(side.points).map(([joint, at]): [string, Point] => {
+    const [x, y] = side.points[joint.replace(/L$/, 'R')]
+    return [joint, joint.endsWith('L') ? [x - 1, y - 1] : at]
+  })
+  const { points, image } = { ...side, points: Object.fromEntries(doubled) }
+  const owned = cutParts(image, nearFirst(bonesOf(biped().parts, points, widthsOf(points, 48)), 'side'))
+  const sizes = ['thigh', 'shin', 'foot', 'forearm'].map(limb => ['L', 'R'].map(which => owned.get(limb + which)?.size))
+  for (const [far, near] of sizes) assert.ok(far === 0 && near! > 0, JSON.stringify(sizes))
+  const views = [{ ...side, points }]
+  const imported = importCharacter(marksOf(views), views)
+  const { skin } = imported.look.skin
+  const { parts } = skin.views!.side
+  const inkOf = (name: string): number => parts[name].rows!.join('').replaceAll('.', '').length
+  for (const limb of ['shin', 'foot']) assert.ok(inkOf(`${limb}L`) >= 0.8 * inkOf(`${limb}R`), limb)
+  const { rows, pivotA } = parts.footL
+  const [ankleX, ankleY] = skin.views!.side.joints!.ankleL
+  const [left, top] = [ankleX - pivotA![0], ankleY - pivotA![1]]
+  const rest = drawn(imported, Math.PI / 2)
+  const bare = rows!.flatMap((row, y) => [...row].filter((key, x) => {
+    const [px, py] = [80 + left + x, 140 + top + y]
+    const beside = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
+      return getPixel(rest, px + dx, py + dy) === TRANSPARENT
+    })
+    return key !== '.' && beside && !skin.lines!.includes(key)
+  }))
+  assert.deepEqual(bare, [])
+})
+
+test('hidden parts of art without an outline take no colour from elsewhere on the body', () => {
+  const [RED, BLUE] = [0xd04040, 0x4060c0]
+  const views = KNIGHT.map(view => edited(view, image => {
+    for (let i = 0; i < image.width * image.height; i++) {
+      const [x, y] = [i % image.width, Math.floor(i / image.width)]
+      if (getPixel(image, x, y) !== TRANSPARENT) setPixel(image, x, y, y < view.points.kneeR[1] - 3 ? RED : BLUE)
+    }
+  }))
+  const { palette, views: cut } = importCharacter(marksOf(views), views).look.skin.skin
+  const red = Object.keys(palette).find(key => palette[key] === '#d04040') as string
+  for (const { parts } of Object.values(cut!)) {
+    for (const foot of ['footL', 'footR']) assert.ok(!parts[foot].rows!.join('').includes(red), foot)
+  }
 })
 
 test('points on enlarged art cut off its grid land on the same art pixels', () => {

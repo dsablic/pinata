@@ -70,3 +70,26 @@ sheets of the same art (LPC walks) make the cleanest motion comparison yet: the 
   from one view. Review.
 
 Order: after the direction checks in `pinata check` (built), so imported characters meet them.
+
+## Results
+
+Batch A, normalisation of sprites (`src/import/`, `npm run normalise`), measured on the five resting views of the four
+skinned examples (20 sprites):
+
+| Gate | Result |
+|---|---|
+| Image-model input, the 3x recovery | met: every sprite within 1% on a plain and on a checkered background |
+| Views agree | met on all four characters (views at 2x to 6x with different blur, noise and backgrounds); the control fails on the palette, while the heights of these views also come out right one by one |
+
+- Strong noise merges colours of the art that lie closer together than the noise: with noise of 6 to 10 levels up to
+  11% of the dwarf's pixels come back in a neighbouring colour. Shape and height are not affected.
+- Blur wider than an art pixel (three pixels at 2x) is not recovered; those views are reported.
+- An independent review confirmed ten defects, most of them wrong results with nothing reported (flat art at 2x taken
+  for a native sprite, a doubled scale, white art hollowed out on white, specks counted in the height, noise in one
+  view changing the others). Each is fixed or reported, and its case is a test. Known and left: at scales of 2.2 to
+  2.5 with bilinear blur the scale is right but 7 to 16% of the pixels have a wrong colour.
+- These inputs are damaged copies of Piñata's own sprites. No LPC, CC0 or image-model file has been through it yet,
+  and the grid of a real image-model picture may be uneven.
+
+Open in batch A: art with no grid (conversion at a chosen height, the size comparison and its warning), points, the
+cut, the rig fit, the hidden-area list, the view guides and the round-trip gate.

@@ -23,10 +23,12 @@ game-worthy animation. Quality is fixed in the tool (checks, guidance, renderer,
 the examples. The owner's blind review page is the gate of motion quality; AI judges do not see motion in strips
 reliably. In the roadmap's order:
 
-1. **[Import existing art](plans/2026-11-05-import-existing-art.md), batch A:** gates fixed, not started.
-   Normalisation, points, the cut, the rig fit, hidden-area lists and view guides, on LPC, CC0, image-model and
-   illustration inputs; the [ML proposal](proposals/ml-augmentation.md) shapes its inputs (files plus optional
-   providers). The imported LPC characters give the same-art pairs (walk, slash, thrust, cast) for the next review.
+1. **[Import existing art](plans/2026-11-05-import-existing-art.md), batch A:** started. Sprites are
+   normalised (`npm run normalise`: background, pixel grid, one palette and height over all views). Next: real LPC,
+   CC0 and image-model files through it, the conversion of illustrations, then points, the cut, the rig fit,
+   hidden-area lists and view guides; the [ML proposal](proposals/ml-augmentation.md) shapes its inputs (files plus
+   optional providers). The imported LPC characters give the same-art pairs (walk, slash, thrust, cast) for the next
+   review.
 2. **Game feel:** a plan to write, gates first. A pose-to-pose layer with named phases (anticipation, strike,
    follow-through, hold, recover) for idles, attacks, jumps and reactions; a resting pose under every idle with
    cloth that answers the breath; holds and stepping on twos (as per-frame durations, not repeated frames) and the

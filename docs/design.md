@@ -1971,6 +1971,66 @@ Plan: [page world](plans/2026-10-31-page-world.md).
   mean for `a` and one for `b` before subtracting would cancel a judge who always rates the top higher, which is the
   bias the controls exist to expose. A control with an answer missing is unstable.
 
+## Importing art (`src/import/`, `src/cli/normalise.ts`)
+
+Plan: [import existing art](plans/2026-11-05-import-existing-art.md). `npm run normalise -- <out dir> <view.png> ...`
+runs the first step alone: images of one character in, one pixel per art pixel out, with a summary of what was done.
+
+### `background.ts`
+
+- An image with any transparent pixel keeps its own cut (alpha under half is clear). Otherwise the border's one or two
+  main tones are the background, and it is flooded from the border, so the same colour inside the art is kept. Two
+  tones are a checkerboard; a blurred one also holds every mix of the two, so distance is taken to the line between
+  the tones.
+- Gaps the flood cannot reach (between an arm and the body) are cleared when they are large. On a saturated backdrop a
+  gap of any size is cleared, since that colour is a key. On a checkerboard a gap must hold both tones: white art on a
+  white checkerboard is not a gap. A gap over 15% of the figure on a grey, white or black backdrop may be the art's
+  own white, so it is kept and reported.
+
+### `grid.ts`
+
+- The scale is the period at which colour changes line up over whole columns and rows, found as the frequency where
+  their sums are coherent. It need not be whole.
+- Two measures are used. The first difference marks cell edges, but a blur as wide as an art pixel (bilinear
+  upscaling) spreads it evenly and leaves no period. The second difference marks both ends of such a ramp. When the
+  first has a wave its phase is the cell edge; when it has none, the phase of the second is the cell centre.
+- Noise adds the same amount to every column and row, so the lower quartile of their means is taken off. A profile
+  carried by a few columns looks coherent at any period, so it cannot name a scale; it can still give the phase.
+- A blurred grid can be more coherent at a half or a third of its scale, so multiples of a found scale are tried and
+  the largest that still has a wave, well over what chance gives for that many edges, is taken.
+- Art enlarged by whole blocks is recognised first and exactly, as the common step of every colour change. Flat art has
+  too few edges for the wave to name a scale.
+- Large images are also searched at a half, a quarter and so on: a smooth ramp over 14 px is lost in noise pixel by
+  pixel and stands out once the pixels are averaged.
+- Blur wider than an art pixel mixes every pixel with its neighbours. No grid is claimed there; the view is reported.
+
+### `palette.ts`
+
+- Colours closer than the measured noise are one colour. They are gathered in RGB, where the noise is even (in OKLab it
+  grows in the darks), then reduced to the limit in OKLab by the least visible merge (Ward's cost).
+- Noisy views are gathered apart from clean ones and then joined to them, so noise in one view does not merge the
+  colours of another, and a clean view's exact colour wins over a noisy mean.
+- A cluster takes its most common colour when one stands out, so clean art keeps its exact colours; otherwise the
+  mean. Two colours of the art closer than the noise come back as one.
+
+### `normalise.ts`
+
+- The views share one height and one palette. The height is the median over the views whose grid is clear, or, when
+  none is, the one that at least three views and most of them can meet. A view with a weak grid takes the candidate
+  that agrees with it; when that grid is faint the view is reported, since its colours are blurred together. Heights
+  within 8% agree (the camera looks down, so real views differ by a few pixels); a view further off is reported,
+  never resized, so a view cropped by a pixel or two goes unnoticed. The palette is found over all views together.
+- A cell's colour is the median of its middle, at most three pixels wide, which a blur up to one art pixel wide
+  hardly reaches.
+- An image with no grid, few colours and a sprite's height is already pixel art and passes through unchanged as long as
+  the views hold no more colours than the limit (16, a skin's most); the summary says when colours were reduced.
+
+### `figures.ts`
+
+- Height is measured on the figures proper, the connected regions of at least 2% of the largest, so a speck does not
+  stretch it. Marks of one or two pixels left by a removed background are deleted and counted in the summary; on art
+  with its own transparency they are kept. Two figures of similar size are reported as a sheet.
+
 ## Images and PNG (`src/image.ts`, `src/png/`)
 
 - `imageHash` hashes an image's size and RGBA bytes; it lives apart from `image.ts` because it needs Node's crypto

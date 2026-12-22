@@ -47,7 +47,7 @@ function boneLength (o: FitOptions, a: string, b: string, yaw: number): number {
 }
 
 export function fitFlags (o: FitOptions): FitFlag[] {
-  if (o.skin.views === undefined) return []
+  if (o.skin.views === undefined || o.skin.asDrawn === true) return []
   const slack = o.slack ?? 1
   const offsets = o.offsetsDeg ?? [0]
   const flags: FitFlag[] = []

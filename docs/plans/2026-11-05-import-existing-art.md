@@ -88,8 +88,29 @@ skinned examples (20 sprites):
   for a native sprite, a doubled scale, white art hollowed out on white, specks counted in the height, noise in one
   view changing the others). Each is fixed or reported, and its case is a test. Known and left: at scales of 2.2 to
   2.5 with bilinear blur the scale is right but 7 to 16% of the pixels have a wrong colour.
-- These inputs are damaged copies of Piñata's own sprites. No LPC, CC0 or image-model file has been through it yet,
-  and the grid of a real image-model picture may be uneven.
+- Real files: two LPC characters pass through unchanged (48 px, 22 colours); a CC0 hero sprite too (63 px, 14
+  colours); a CC0 walk sheet is reported as 26 figures; the CC0 Flame Knight, 2664 by 3079, is found to have 8 px per
+  art pixel and stands 374 art pixels tall, so it needs the conversion to a smaller height; a third Flame Knight image
+  is reported as having no grid. No image-model file has been through it yet, and its grid may be uneven.
 
-Open in batch A: art with no grid (conversion at a chosen height, the size comparison and its warning), points, the
-cut, the rig fit, the hidden-area list, the view guides and the round-trip gate.
+The cut and the rig fit (`pinata import`), on two LPC characters (a clothed one and an armoured one) from their front,
+side and back standing frames, with the points marked by an agent:
+
+| Gate | Result |
+|---|---|
+| Import round trip | met: no pixel differs in any of the six frames |
+| Every export gate | met on the clothed character; the armoured one fails `ground` in three idle directions, all three-quarter views copied from the side |
+
+- The round trip cannot see where the parts were cut. Measured on own characters with known parts, 78% of the pixels go
+  to the right part; this is a test.
+- An independent review reproduced fourteen defects, among them parts shifted by a pixel in boxes of odd width, swapped
+  sides accepted, limbs and detached pieces dropped, and packages written that do not load. They are fixed, and the
+  main cases are tests.
+
+- `check` fails on both for the three-quarter views, which are copies of the side view until batch B draws them, and on
+  the clothed one for `maxThinFraction` (0.50 against 0.25), a gate on the fitted mannequin.
+- The walk's stride is short beside the LPC hand animation: it follows the leg length, and LPC legs are 28% of the
+  height and are stretched by hand in the walk.
+
+Open in batch A: art with no grid or too tall (conversion at a chosen height, the size comparison and its warning), the
+view guides, and the cut on a CC0 character, an image-model character and an illustration.

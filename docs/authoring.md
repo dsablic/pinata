@@ -14,6 +14,7 @@ skin you draw, and the commands that check, preview and export it. It needs noth
 | Command | Does | Writes |
 |---|---|---|
 | `pinata new --template <biped\|quadruped\|hexapod\|octopod> <dir>` | A starter package that passes `check` | the six files |
+| `pinata import <points.json> <dir>` | A package made from existing art: see From existing art | images of the character and the points marked on them |
 | `pinata check <dir> [--out <dir>]` | The gates on the mannequin, rig and cloth, with hints | `summary.txt`, `metrics.json`, `sheet.png`, `walk.png`, `footprints.png`, `cloth.png` |
 | `pinata skin guide <dir> <out>` | Where each part sits in each of the five views, to draw against | `guide.md` and `front.png`, `frontSide.png`, `side.png`, `backSide.png`, `back.png` |
 | `pinata skin preview <dir> <skin.json> <out> [--clean]` | Validates the skin and draws it, and the eight idle frames labelled as a judge sees them | `directions.png`, `idle-directions.png`, `turntable.png`, `walks.png`, `summary.txt` |
@@ -68,6 +69,32 @@ macOS and Linux and can fail silently). JSON allows no comments and no trailing 
    `skin fit`.
 5. `pinata render <dir> <out>`: look at the idle in eight directions and the walk, crouch and attack strips.
 6. `pinata export <dir> <out>`: fix any `FAIL` line; the sheets are the result.
+
+## From existing art
+
+`pinata import <points.json> <dir>` makes a biped package from standing pictures of a character: one to five of the
+views `front`, `frontSide`, `side`, `backSide` and `back` (side views face right). The points file sits beside the
+images and marks the joints in pixels of each image:
+
+```json
+{ "name": "guard", "views": { "front": { "image": "front.png", "points": { "pelvis": [31, 49], "head": [31, 35] } } } }
+```
+
+- Joints: `pelvis`, `chest`, `head` (the neck, where the head turns), `headTop`, and with `L` and `R`: `hip`, `knee`,
+  `ankle`, `toe`, `shoulder`, `elbow`, `wrist`, `hand`. `L` is the character's own left: on the right of the picture
+  from the front, on the left from the back, and the far side in a side view.
+- The four middle joints are needed in every view, and every joint in at least one. A joint left out of a view is
+  placed there from the other views, so mark every joint you can see.
+- A view may give `widths` (part name to pixels) when a part is much thicker than its neighbours and the cut gives it
+  too little.
+- The art is at most 64 art pixels tall. It may be enlarged, blurred or on a plain background.
+- `roundTrip` compares the character at rest with the art and must pass. It says nothing about where the parts were
+  cut: look at `pinata render` or an export for that. The `to draw` lines name what the art did not
+  show: the filled-in pixels under other parts, and the missing views, which start as copies of the nearest one. Edit
+  them in `skin.json`.
+- The skin is `"asDrawn": true`: each sprite is kept as it stands in its view, with pivots at its two joints, up to 32
+  colours and no outline added. A sprite without `pivotB` never turns (the head). A view's `joints` say where the art
+  shows each joint, in pixels from the middle of the ground, x to the right and y down.
 
 ## `pinata check`
 

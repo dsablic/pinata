@@ -46,7 +46,7 @@ function moved (sprite: SkinPart, delta: number): SkinPart {
 export function withSprite (subject: Subject, view: ViewName, part: string, sprite: SkinPart): Subject {
   const { skin } = subject.look.skin
   const views = skin.views!
-  const edited = { ...views, [view]: { parts: { ...views[view].parts, [part]: sprite } } }
+  const edited = { ...views, [view]: { ...views[view], parts: { ...views[view].parts, [part]: sprite } } }
   return withSkin(subject, { ...skin, views: edited })
 }
 

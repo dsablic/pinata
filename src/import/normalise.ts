@@ -16,10 +16,12 @@ export type ViewKind = 'sprite' | 'upscaled' | 'no grid'
 export type NormalisedView = {
   name: string
   image: Image
+  unreduced: Image
   kind: ViewKind
   background: Background
   enclosed: number
   scale: number
+  origin: [number, number]
   height: number
   notes: string[]
   problems: string[]
@@ -99,7 +101,7 @@ function middleOf (from: number, scale: number, size: number): number[] {
   return wanted.length > 0 ? wanted : [centre]
 }
 
-type Cells = { image: Image, noise: number }
+type Cells = { image: Image, noise: number, origin: [number, number] }
 
 function cellsOf ({ cut }: Read, { scale, left, top, coherence }: Grid): Cells {
   const { width, height } = cut.image
@@ -119,7 +121,8 @@ function cellsOf ({ cut }: Read, { scale, left, top, coherence }: Grid): Cells {
       cells++
     }
   }
-  return { image: out, noise: coherence === EXACT ? 0 : noiseOf(cut.image) / Math.sqrt(Math.max(1, samples / cells)) }
+  const noise = coherence === EXACT ? 0 : noiseOf(cut.image) / Math.sqrt(Math.max(1, samples / cells))
+  return { image: out, origin: [x0, y0], noise }
 }
 
 function recoloured (image: Image, nearest: (rgb: number) => number): Image {
@@ -149,21 +152,22 @@ function agreedHeight (reads: Read[]): number {
   return most >= LEAST_VOTERS && most > reads.length / 2 ? offered[votes.indexOf(most)] : 0
 }
 
-type Draft = { view: Read, kind: ViewKind, scale: number, image: Image, noise: number, strays: number, faint: boolean }
+type Draft = Cells & { view: Read, kind: ViewKind, scale: number, strays: number, faint: boolean }
 
 function draftOf (view: Read, shared: number): Draft {
   const { cut } = view
-  const kept = { view, scale: 1, image: cut.image, noise: 0, strays: 0, faint: false }
+  const cells: Cells = { image: cut.image, noise: 0, origin: [0, 0] }
+  const kept = { ...cells, view, scale: 1, strays: 0, faint: false }
   if (isSprite(view)) return { ...kept, kind: 'sprite' }
   const grid = fitting(view, shared) ?? clearGrid(view)
   if (grid === undefined) return { ...kept, kind: 'no grid' }
-  const cells = cellsOf(view, grid)
+  const found = cellsOf(view, grid)
   const strays = cut.background === 'transparent'
     ? []
-    : figuresOf(cells.image).regions.slice(1).filter(region => region.length <= MOST_STRAY)
-  const image = without(cells.image, strays)
+    : figuresOf(found.image).regions.slice(1).filter(region => region.length <= MOST_STRAY)
+  const image = without(found.image, strays)
   const faint = grid.coherence < LEAST_VOTE
-  return { view, kind: 'upscaled', scale: grid.scale, image, noise: cells.noise, strays: strays.length, faint }
+  return { ...found, image, view, kind: 'upscaled', scale: grid.scale, strays: strays.length, faint }
 }
 
 function problemsOf ({ view, kind, faint }: Draft, height: number, others: number[]): string[] {
@@ -199,16 +203,18 @@ export function normalise (sources: Source[], options: NormaliseOptions = {}): N
   const palette = paletteOf(colours, options.colours ?? MAX_COLOURS)
   const figures = drafts.map(({ image }) => figuresOf(image))
   const views = drafts.map((draft, i): NormalisedView => {
-    const { view, kind, scale, image } = draft
+    const { view, kind, scale, origin, image } = draft
     const { main, regions, tall: height } = figures[i]
     const others = drafts.flatMap((other, k) => k === i || other.kind === 'no grid' ? [] : [figures[k].tall])
     return {
       name: view.source.name,
       image: kind === 'no grid' ? image : recoloured(image, palette.nearest),
+      unreduced: draft.noise === 0 ? image : recoloured(image, palette.nearest),
       kind,
       background: view.cut.background,
       enclosed: view.cut.enclosed,
       scale,
+      origin,
       height,
       notes: notesOf(draft, kind === 'no grid' ? 0 : regions.length - main.length),
       problems: problemsOf(draft, height, others)

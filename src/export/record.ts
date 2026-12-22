@@ -433,7 +433,7 @@ function drawerOf (subject: Subject, frames: Moment[], box: Camera, grounded: bo
   }
 }
 
-export function canvasOf (subject: Subject): Camera {
+export function canvasOf (subject: Pick<Subject, 'look'>): Camera {
   const box = spriteBox(subject.look, SPRITE_PER_METRE)
   const room = Math.ceil(box.width * CANVAS_ROOM)
   const width = box.width + 2 * room

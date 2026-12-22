@@ -78,8 +78,8 @@ function difference (a: Pixels, b: Pixels): number {
   return [...keys].filter(key => a.get(key) !== b.get(key)).length
 }
 
-function flipped (sprite: SkinPart | undefined): SkinPart | undefined {
-  return sprite === undefined ? undefined : mirrored(sprite, sprite.pivotB !== undefined)
+function flipped (sprite: SkinPart | undefined, asDrawn: boolean): SkinPart | undefined {
+  return sprite === undefined ? undefined : mirrored(sprite, !asDrawn && sprite.pivotB !== undefined)
 }
 
 function spriteOf (skin: Skin, view: ViewName, part: string): SkinPart | undefined {
@@ -112,7 +112,7 @@ function groupDifference (skin: Skin, view: ViewName, other: ViewName, parts: st
   return parts.reduce((sum, part) => {
     const against = spriteOf(skin, other, part)
     const own = pixelsOf(spriteOf(skin, view, part), skin.palette)
-    return sum + difference(own, pixelsOf(mirror ? flipped(against) : against, skin.palette))
+    return sum + difference(own, pixelsOf(mirror ? flipped(against, skin.asDrawn === true) : against, skin.palette))
   }, 0)
 }
 

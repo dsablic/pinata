@@ -3,19 +3,36 @@ import { loadCharacter, readJson } from '../src/formats/character.ts'
 import type { Character } from '../src/formats/character.ts'
 import { validateSkin, VIEWS } from '../src/formats/skin.ts'
 import type { Skin } from '../src/formats/skin.ts'
-import { createImage, upscale } from '../src/image.ts'
+import { createImage, getPixel, TRANSPARENT, upscale } from '../src/image.ts'
 import type { Image } from '../src/image.ts'
 import type { Source } from '../src/import/normalise.ts'
+import { JOINTS } from '../src/import/points.ts'
+import type { Point } from '../src/import/points.ts'
 import { posedMannequin, restPose } from '../src/motion/pose.ts'
-import { fitCamera } from '../src/raster/camera.ts'
+import { fitCamera, project } from '../src/raster/camera.ts'
 import { toWorld } from '../src/sim/body.ts'
-import { renderSkinned } from '../src/style/skins.ts'
+import { renderSkinnedLayers } from '../src/style/skins.ts'
 
 export type Damage = { factor: number, background?: (x: number, y: number) => number, blur?: number, noise?: number }
 
 const EXAMPLES = join(import.meta.dirname, '..', 'examples')
 
-export function standingViews (name: string): Source[] {
+function topOver (image: Image, [x]: Point): Point {
+  let y = 0
+  while (y < image.height && getPixel(image, x, y) === TRANSPARENT) y++
+  return [x, y]
+}
+
+const HEADS = ['helmet', 'hood', 'head']
+
+function neckOf (image: Image, [x, y]: Point, partAt: Standing['partAt']): Point {
+  const rows = Array.from({ length: image.height }, (_, row) => row)
+  return [x, Math.max(y, ...rows.filter(row => HEADS.includes(partAt(x, row) ?? '')))]
+}
+
+export type Standing = Source & { points: Record<string, Point>, partAt: (x: number, y: number) => string | undefined }
+
+export function standingViews (name: string, targetHeightPx = 48): Standing[] {
   const character = loadCharacter(join(EXAMPLES, name)).value as Character
   const skin = validateSkin(readJson(character.dir, 'skin.json', [])).value as Skin
   return VIEWS.map((view, i) => {
@@ -25,9 +42,18 @@ export function standingViews (name: string): Source[] {
       return [joint, toWorld(p, { ...root, velocity: [0, 0, 0], angularVelocity: 0 })]
     })
     const pose = Object.fromEntries(turned)
-    const fit = { azimuthDeg: 0, elevationDeg: 14, targetHeightPx: 48, margin: 6 }
+    const fit = { azimuthDeg: 0, elevationDeg: 14, targetHeightPx, margin: 6 }
     const camera = fitCamera(posedMannequin(character.mannequin, pose), fit)
-    return { name: view, image: renderSkinned({ mannequin: character.mannequin, pose, skin, camera, yaw }) }
+    const drawn = renderSkinnedLayers({ mannequin: character.mannequin, pose, skin, camera, yaw })
+    const { image, owner, parts } = drawn
+    const partAt = (x: number, y: number): string | undefined => parts[owner![y * image.width + x]]?.name
+    const known = JOINTS.filter(joint => pose[joint] !== undefined)
+    const points = Object.fromEntries(known.map((joint): [string, Point] => {
+      const { x, y } = project(camera, pose[joint])
+      return [joint, [Math.floor(x), Math.floor(y)]]
+    }))
+    const [neck, top] = [neckOf(image, points.head, partAt), topOver(image, points.head)]
+    return { name: view, image, partAt, points: { ...points, head: neck, headTop: top } }
   })
 }
 

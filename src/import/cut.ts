@@ -1,0 +1,140 @@
+import type { Part } from '../formats/mannequin.ts'
+import type { ViewName } from '../formats/skin.ts'
+import { getPixel, TRANSPARENT } from '../image.ts'
+import type { Image } from '../image.ts'
+import { okLab } from './palette.ts'
+import type { Point } from './points.ts'
+
+export type Owned = Map<string, Set<number>>
+export type Bone = { name: string, a: Point, b: Point, width: number }
+
+const EDGE_COST = 8
+const DIAGONAL = Math.SQRT2
+const THREAD_ROUNDS = 8
+
+export function widthsOf (points: Record<string, Point>, tall: number): Record<string, number> {
+  const gap = (a: string, b: string): number => {
+    const [p, q] = [points[a], points[b]]
+    return p === undefined || q === undefined ? 0 : Math.hypot(p[0] - q[0], p[1] - q[1])
+  }
+  const limb = (share: number) => (name: string): [string, number][] => {
+    return [[`${name}L`, share * tall], [`${name}R`, share * tall]]
+  }
+  return {
+    torso: Math.max(0.24 * tall, 0.75 * gap('shoulderL', 'shoulderR')),
+    head: 0.9 * gap('head', 'headTop'),
+    ...Object.fromEntries(['upperArm', 'forearm'].flatMap(limb(0.12))),
+    ...Object.fromEntries(['thigh', 'shin', 'foot'].flatMap(limb(0.14)))
+  }
+}
+
+function line (a: Point, b: Point): Point[] {
+  const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])))
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    return [Math.round(a[0] + (b[0] - a[0]) * i / steps), Math.round(a[1] + (b[1] - a[1]) * i / steps)]
+  })
+}
+
+export function bonesOf (parts: Part[], points: Record<string, Point>, widths: Record<string, number>): Bone[] {
+  return parts.flatMap(({ name, a, b }) => {
+    const [from, to] = [points[a], points[b]]
+    return from === undefined || to === undefined ? [] : [{ name, a: from, b: to, width: widths[name] ?? 4 }]
+  })
+}
+
+function isThread (owner: Int16Array, width: number, at: number): boolean {
+  const same = (dx: number, dy: number): boolean => owner[at + dy * width + dx] === owner[at]
+  return ![[1, 1], [1, -1], [-1, 1], [-1, -1]].some(([dx, dy]) => same(dx, 0) && same(0, dy) && same(dx, dy))
+}
+
+function settleThreads (owner: Int16Array, width: number): void {
+  for (let round = 0; round < THREAD_ROUNDS; round++) {
+    const threads = [...owner.keys()].filter(at => owner[at] >= 0 && isThread(owner, width, at))
+    const thin = new Set(threads)
+    const moves = threads.flatMap((at): [number, number][] => {
+      const votes = new Map<number, number>()
+      for (const next of [at - 1, at + 1, at - width, at + width]) {
+        const other = owner[next] ?? -1
+        if (other >= 0 && other !== owner[at] && !thin.has(next)) votes.set(other, (votes.get(other) ?? 0) + 1)
+      }
+      const [best] = [...votes].sort((a, b) => b[1] - a[1])
+      return best === undefined ? [] : [[at, best[0]]]
+    })
+    if (moves.length === 0) return
+    for (const [at, to] of moves) owner[at] = to
+  }
+}
+
+function joinDetached (image: Image, owner: Int16Array): void {
+  const { width } = image
+  const owned = [...owner.keys()].filter(at => owner[at] >= 0)
+  const loose = [...owner.keys()].filter(at => {
+    return owner[at] < 0 && getPixel(image, at % width, Math.floor(at / width)) !== TRANSPARENT
+  })
+  const joined = loose.map(at => {
+    const away = (other: number): number => {
+      return Math.hypot(at % width - other % width, Math.floor(at / width) - Math.floor(other / width))
+    }
+    return owner[owned.reduce((best, other) => away(other) < away(best) ? other : best)]
+  })
+  loose.forEach((at, i) => { owner[at] = joined[i] })
+}
+
+export function cutParts (image: Image, bones: Bone[]): Owned {
+  const { width, height } = image
+  const cost = new Float64Array(width * height).fill(Infinity)
+  const owner = new Int16Array(width * height).fill(-1)
+  const open = new Set<number>()
+  bones.forEach(({ a, b }, index) => {
+    for (const [x, y] of line(a, b)) {
+      if (getPixel(image, x, y) === TRANSPARENT) continue
+      const at = y * width + x
+      cost[at] = 0
+      owner[at] = index
+      open.add(at)
+    }
+  })
+  while (open.size > 0) {
+    let at = -1
+    for (const candidate of open) if (at < 0 || cost[candidate] < cost[at]) at = candidate
+    open.delete(at)
+    const [x, y] = [at % width, Math.floor(at / width)]
+    const here = okLab(getPixel(image, x, y))
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const colour = getPixel(image, x + dx, y + dy)
+        if (colour === TRANSPARENT || (dx === 0 && dy === 0)) continue
+        const to = (y + dy) * width + x + dx
+        const there = okLab(colour)
+        const change = Math.hypot(here[0] - there[0], here[1] - there[1], here[2] - there[2])
+        const step = (dx !== 0 && dy !== 0 ? DIAGONAL : 1) * (1 + EDGE_COST * change) / bones[owner[at]].width
+        if (cost[at] + step >= cost[to]) continue
+        cost[to] = cost[at] + step
+        owner[to] = owner[at]
+        open.add(to)
+      }
+    }
+  }
+  settleThreads(owner, width)
+  joinDetached(image, owner)
+  const owned: Owned = new Map(bones.map(({ name }) => [name, new Set<number>()]))
+  owner.forEach((index, at) => {
+    if (index >= 0) owned.get(bones[index].name)?.add(at)
+  })
+  return owned
+}
+
+const LAYERS: Record<string, number> = { shin: -1, foot: -2, thigh: 0, forearm: 1, upperArm: 0 }
+const NEAR_IN: Record<ViewName, 'L' | 'R' | undefined> = {
+  front: undefined, frontSide: 'R', side: 'R', backSide: 'R', back: undefined
+}
+
+export function layerOf (part: string, view: ViewName): number {
+  if (part === 'torso') return 0
+  if (part === 'head') return 5
+  const side = part.slice(-1)
+  const base = LAYERS[part.slice(0, -1)] ?? 0
+  const near = NEAR_IN[view] === undefined || side === NEAR_IN[view]
+  const arm = /Arm|arm/.test(part)
+  return base + (arm ? (near ? 10 : -30) : near ? -10 : -20)
+}

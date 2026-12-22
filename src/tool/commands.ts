@@ -2,6 +2,7 @@ import { join, resolve } from 'node:path'
 import { TEMPLATE_NAMES } from '../formats/templates.ts'
 import { checkUsage, runCheck } from './check.ts'
 import { exportUsage, runExport } from './export.ts'
+import { importUsage, runImport } from './import.ts'
 import type { Invoke, Io } from './io.ts'
 import { newUsage, runNew } from './new.ts'
 import { renderUsage, runRender } from './render.ts'
@@ -96,6 +97,27 @@ export const COMMANDS: Command[] = [
     output: args => text(args, 'dir'),
     usage: newUsage,
     run: runNew
+  },
+  {
+    name: 'import',
+    summary: 'make a character from existing art and the joints marked on it',
+    description: 'Make a character package from images of a character (one view or several) and a points file that ' +
+      'marks its joints on them. The art is reduced to its pixel grid, cut into parts along the marked bones and ' +
+      'fitted with a biped rig. Prints how closely the resting character matches the art, and lists the areas the ' +
+      'art hides, which are filled in and worth redrawing.',
+    schema: {
+      type: 'object',
+      properties: {
+        points: { type: 'string', description: `the points file; its images are read from its folder; ${PATHS}` },
+        dir: { ...DIR, description: 'a new or empty directory' }
+      },
+      required: ['points', 'dir'],
+      additionalProperties: false
+    },
+    argv: args => pair(args, ['points', 'dir']),
+    output: args => text(args, 'dir'),
+    usage: importUsage,
+    run: runImport
   },
   {
     name: 'check',

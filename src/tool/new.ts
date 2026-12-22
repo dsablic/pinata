@@ -30,7 +30,7 @@ function parseArgs (argv: string[], usage: string): Args | string {
   return { template, dir: resolve(positional[0]) }
 }
 
-function isEmptyOrMissing (dir: string): boolean {
+export function isEmptyOrMissing (dir: string): boolean {
   try {
     return statSync(dir).isDirectory() && readdirSync(dir).length === 0
   } catch {

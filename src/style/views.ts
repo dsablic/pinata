@@ -61,6 +61,38 @@ export function spanOf (sprite: SkinPart | undefined): number {
   return sprite?.pivotA === undefined || sprite.pivotB === undefined ? 0 : sprite.pivotB[0] - sprite.pivotA[0]
 }
 
+const MAX_STRETCH = 1.25
+
+function resampled<T> (cells: T[], from: number, to: number, target: number): T[] {
+  const middle = Array.from({ length: target }, (_, i) => cells[from + Math.floor(i * (to - from) / target)])
+  return [...cells.slice(0, from), ...middle, ...cells.slice(to)]
+}
+
+export function fittedAsDrawn (sprite: SkinPart, ratio: number): SkinPart {
+  const { rows, pivotA, pivotB } = sprite
+  if (rows === undefined || pivotA === undefined || pivotB === undefined) return sprite
+  const axis = Math.abs(pivotB[1] - pivotA[1]) >= Math.abs(pivotB[0] - pivotA[0]) ? 1 : 0
+  const [from, to] = [pivotA[axis], pivotB[axis]].sort((a, b) => a - b)
+  const target = Math.round((to - from) * Math.min(MAX_STRETCH, Math.max(MIN_FIT, ratio)))
+  const added = target - (to - from)
+  if (added === 0) return sprite
+  const moved = (p: [number, number]): [number, number] => {
+    const at: [number, number] = [p[0], p[1]]
+    if (p[axis] === to) at[axis] += added
+    return at
+  }
+  const fit = axis === 1
+    ? resampled(rows, from, to, target)
+    : rows.map(row => resampled([...row], from, to, target).join(''))
+  return { ...sprite, rows: fit, pivotA: moved(pivotA), pivotB: moved(pivotB) }
+}
+
+export function mirroredAsDrawn (sprite: SkinPart): SkinPart {
+  const flipped = mirrored(sprite, false)
+  if (sprite.rows === undefined || sprite.pivotB === undefined) return flipped
+  return { ...flipped, pivotB: [[...sprite.rows[0]].length - 1 - sprite.pivotB[0], sprite.pivotB[1]] }
+}
+
 export function fitted (sprite: SkinPart, length: number): SkinPart {
   const { rows, pivotA, pivotB } = sprite
   if (rows === undefined || pivotA === undefined || pivotB === undefined) return sprite

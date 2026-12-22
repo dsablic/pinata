@@ -1,0 +1,130 @@
+import { biped, packageOf } from '../formats/starter.ts'
+import type { Body, StarterFiles } from '../formats/starter.ts'
+import { SPRITE_PER_METRE } from '../export/directions.ts'
+import type { ViewName } from '../formats/skin.ts'
+import { VIEWS } from '../formats/skin.ts'
+import type { Vec3 } from '../math/vec.ts'
+import { pageCamera } from '../page/sprite.ts'
+import { project } from '../raster/camera.ts'
+import { counterpart } from '../style/views.ts'
+import { turnToWorld } from '../world/yaw.ts'
+import type { Point } from './points.ts'
+
+export type Placed = { points: Record<string, Point>, centre: number, ground: number }
+export type Views = Partial<Record<ViewName, Placed>>
+export type Joints = Record<string, Vec3>
+
+const SECTOR = Math.PI / 4
+const LEAST_HEIGHT = 0.02
+const LEAST_RADIUS = 0.03
+const ROUNDS = 8
+const PRECISION = 1e4
+
+export const camera = pageCamera(SPRITE_PER_METRE)
+
+export function yawOf (view: ViewName): number {
+  return VIEWS.indexOf(view) * SECTOR
+}
+
+export function restPixel (joints: Joints, joint: string, view: ViewName): Point {
+  const at = project(camera, turnToWorld(joints[joint], yawOf(view)))
+  return [Math.floor(at.x - camera.width / 2), Math.floor(at.y - camera.baseline)]
+}
+
+type Row = { row: Vec3, value: number }
+
+function solved (rows: Row[], start: Vec3): Vec3 {
+  const at: Vec3 = [...start]
+  const pull = 1e-3
+  for (let round = 0; round < ROUNDS * 8; round++) {
+    for (const k of [0, 1, 2]) {
+      let [top, bottom] = [pull * start[k], pull]
+      for (const { row, value } of rows) {
+        const rest = [0, 1, 2].reduce((sum, j) => j === k ? sum : sum + row[j] * at[j], 0)
+        top += row[k] * (value - rest)
+        bottom += row[k] * row[k]
+      }
+      at[k] = top / bottom
+    }
+  }
+  return at
+}
+
+function rowsOf (view: ViewName, { points, centre, ground }: Placed, joint: string): Row[] {
+  const point = points[joint]
+  if (point === undefined) return []
+  const k = camera.pixelsPerUnit
+  const across = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(axis => {
+    const turned = turnToWorld(axis as Vec3, yawOf(view))
+    return [camera.right, camera.up].map(base => base[0] * turned[0] + base[1] * turned[1] + base[2] * turned[2])
+  })
+  return [
+    { row: across.map(a => a[0]) as Vec3, value: (point[0] + 0.5 - centre) / k },
+    { row: across.map(a => a[1]) as Vec3, value: (ground - point[1] - 0.5) / k }
+  ]
+}
+
+const SIDED = ['shoulder', 'hip']
+const FACING: Partial<Record<ViewName, number>> = { front: 1, back: -1 }
+
+export function swappedSides (view: ViewName, points: Record<string, Point>): string[] {
+  const facing = FACING[view]
+  if (facing === undefined) return []
+  return SIDED.filter(joint => {
+    const [left, right] = [points[`${joint}L`], points[`${joint}R`]]
+    return left !== undefined && right !== undefined && (left[0] - right[0]) * facing <= 0
+  })
+}
+
+function symmetric (joints: Joints): Joints {
+  return Object.fromEntries(Object.entries(joints).map(([joint, at]) => {
+    const other = joints[counterpart(joint)]
+    const across = joint === counterpart(joint) ? 0 : (at[0] - other[0]) / 2
+    const mean = [across, (at[1] + other[1]) / 2, (at[2] + other[2]) / 2]
+    return [joint, mean.map(v => Math.round(v * PRECISION) / PRECISION) as Vec3]
+  }))
+}
+
+export function fitJoints (views: Views): Joints {
+  const template = biped().joints
+  const top = (joints: Joints): number => Math.max(...Object.values(joints).map(at => at[1]))
+  const marked = Object.values(views)
+  const tall = Math.max(...marked.map(({ points, ground }) => ground - points.headTop[1])) / camera.pixelsPerUnit
+  const size = tall / top(template)
+  return symmetric(Object.fromEntries(Object.entries(template).map(([joint, at]) => {
+    const start = at.map(v => v * size) as Vec3
+    const rows = Object.entries(views).flatMap(([view, placed]) => rowsOf(view as ViewName, placed, joint))
+    const found = solved(rows, start)
+    return [joint, [found[0], Math.max(LEAST_HEIGHT, found[1]), found[2]] as Vec3]
+  })))
+}
+
+export function worstHeight (joints: Joints, views: Views): { joint: string, view: string, pixels: number } {
+  const all = Object.entries(views).flatMap(([view, { points, ground }]) => {
+    return Object.entries(points).map(([joint, [, y]]) => {
+      return { joint, view, pixels: Math.abs(restPixel(joints, joint, view as ViewName)[1] - (y - ground)) }
+    })
+  })
+  return all.reduce((worst, one) => one.pixels > worst.pixels ? one : worst)
+}
+
+export function fittedPackage (name: string, joints: Joints, radii: Record<string, number>): StarterFiles {
+  const own = biped()
+  const metres = (part: string): number => Math.max(LEAST_RADIUS, (radii[part] ?? 2) / camera.pixelsPerUnit)
+  const parts = own.parts.map(part => {
+    if (part.shape !== 'capsule') return part
+    const foot = part.name.startsWith('foot')
+    const radius = Math.round(metres(part.name) * 1000) / 1000
+    const above = (joint: string): number => foot
+      ? Math.max(LEAST_RADIUS, joints[joint][1])
+      : Math.max(LEAST_HEIGHT, Math.min(radius, joints[joint][1]))
+    return { ...part, radiusA: above(part.a), radiusB: above(part.b) }
+  })
+  const legLength = (joints.hipL[1] + joints.hipR[1]) / 2 - (joints.ankleL[1] + joints.ankleR[1]) / 2
+  const { tunedGait: _, ...rest } = own
+  const body: Body = { ...rest, joints, parts, legLength }
+  return {
+    ...packageOf('biped', body, name, 'An imported'),
+    'retarget.json': { hang: { chest: ['shoulderL', 'shoulderR', 'head'], head: ['headTop'] } }
+  }
+}

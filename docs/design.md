@@ -1971,7 +1971,7 @@ Plan: [page world](plans/2026-10-31-page-world.md).
   mean for `a` and one for `b` before subtracting would cancel a judge who always rates the top higher, which is the
   bias the controls exist to expose. A control with an answer missing is unstable.
 
-## Importing art (`src/import/`, `src/cli/normalise.ts`)
+## Importing art (`src/import/`, `src/cli/normalise.ts`, `src/tool/import.ts`)
 
 Plan: [import existing art](plans/2026-11-05-import-existing-art.md). `npm run normalise -- <out dir> <view.png> ...`
 runs the first step alone: images of one character in, one pixel per art pixel out, with a summary of what was done.
@@ -2030,6 +2030,64 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 - Height is measured on the figures proper, the connected regions of at least 2% of the largest, so a speck does not
   stretch it. Marks of one or two pixels left by a removed background are deleted and counted in the summary; on art
   with its own transparency they are kept. Two figures of similar size are reported as a sheet.
+
+### `points.ts`
+
+- Every joint must be marked in at least one view, since a guessed joint cuts the art in the wrong place unnoticed. The
+  pelvis, chest, head and head top are needed in each view: they place and size it.
+
+### `fit.ts`
+
+- Each joint is the least-squares point seen by the views that mark it, pulled weakly to the scaled starter biped for
+  the directions no view shows. The camera is the one that draws exports, so one art pixel is one drawn pixel.
+- The rig is symmetric (left and right averaged). A lopsided rig draws the left-facing views wrongly, since they put
+  the right side's sprites on the left side's joints, and it gives the walk unequal legs.
+- Only the joints' heights are compared between views (`the views disagree`), since art drawn with its own perspective
+  differs from the rig across. Hips or shoulders marked on the wrong side in a front or back view are refused:
+  averaged with the other views they would leave a rig without width.
+
+### `cut.ts`
+
+- Every opaque pixel goes to the bone it reaches most cheaply through the art. A step costs more across a change of
+  colour, so the cut follows drawn edges, and less for a wide part.
+- Scored on the knight, rogue and dwarf, whose true parts are known, 78% of the pixels go to the right part (63 to 88%
+  by view, side views lowest). Most of the rest lie one part along a limb or at the hip line. The price of a colour
+  change adds under one point there. A robe over the legs (the wizard, 59%) is beyond this cut.
+- Where bones cross, the nearer part takes the pixels. Pieces no bone reaches join the part nearest to them, so no
+  pixel is lost.
+- An outline between two parts can go to the wrong one as a line one pixel wide, which then sticks out when the part
+  turns. A pixel in no 2x2 block of its part joins the neighbouring part it touches most.
+- Layers are fixed per view: near limbs over the body, far limbs under it, the head over the torso.
+
+### `hidden.ts`
+
+- Pixels are only invented where a part above covers them at rest, so the resting frame stays the art. A limb mostly
+  hidden is copied from the other side; joints get a disc of the part's width; the torso and head are filled between
+  their outermost pixels in each row. Fills take the nearest colour that is not the outline, and their hidden edge gets
+  the outline colour, so a part that comes free has an edge.
+
+### `character.ts`
+
+- `asDrawn` skins keep each sprite upright in its view and turn it only by the bone's change from rest. The strip
+  painter lays every sprite along +x, which resamples it even at rest and would lose the art's pixels.
+- The renderer adds no outline, inner lines or far shading to such a skin: the art has its own.
+- Imported skins hold up to 32 colours. LPC characters have 22, and reducing them to 16 changes 3 to 5% of the pixels,
+  over the round-trip gate before anything is cut. Skins drawn for Piñata keep the limit of 16.
+- Each view holds the pixel where its art shows every joint, and a joint is drawn there plus its movement from rest.
+  The resting frame is then the art itself in a box of any width and at any scale, mirrored views are exact mirrors,
+  and parts that meet at a joint stay joined although the art's perspective is not the camera's: in LPC side views the
+  two shoulders are 12 px apart. Rounding the projected joints instead moves parts by a pixel against each other
+  whenever the box has an odd width.
+- Angles, joint pixels and lengths kept steady between frames are dropped when the view changes, since they belong to
+  the view they were measured in.
+- The head has no `pivotB` and stays upright, as heads drawn for Piñata do: turned with the bone, a head of LPC
+  proportions looks broken at the neck in an idle.
+- The resting frame is drawn as an export draws it and compared with the art before its colours were reduced (after,
+  when the art is noisy), extra and missing pixels both counted. The cut only shares pixels out, so this cannot see
+  a bad cut; the score above does.
+- The ground is the lowest sole under the marked ankles and toes, not the lowest pixel, which may be a weapon.
+- The skin is validated before anything is written, so an import that cannot load (a spear wider than a sprite may be)
+  is refused.
 
 ## Images and PNG (`src/image.ts`, `src/png/`)
 

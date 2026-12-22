@@ -5,7 +5,7 @@ import type { Character } from '../formats/character.ts'
 import type { Part } from '../formats/mannequin.ts'
 import { cross, dot, normalize, sub } from '../math/vec.ts'
 import type { Vec3 } from '../math/vec.ts'
-import { checkSkin, validateSkin, VIEWS } from '../formats/skin.ts'
+import { checkSkin, MAX_COLOURS, MAX_DRAWN_COLOURS, validateSkin, VIEWS } from '../formats/skin.ts'
 import type { Skin } from '../formats/skin.ts'
 import { formatErrors } from '../formats/validate.ts'
 import { sheet } from '../diagnostics/images.ts'
@@ -218,7 +218,7 @@ function preview (character: Character, dir: string, skinFile: string, out: stri
   const idle = idleSheetNote(dir, skin, out)
   const summary = [
     `skin: ${skin.name} VALID (${skin.views === undefined ? 'one view' : 'eight directions'}, ${rotation} rotation)`,
-    `colours: ${Object.keys(skin.palette).length} of 16`,
+    `colours: ${Object.keys(skin.palette).length} of ${skin.asDrawn === true ? MAX_DRAWN_COLOURS : MAX_COLOURS}`,
     `turntable flicker: ${(100 * flickerFraction(spun)).toFixed(2)}% (32 steps of 11.25 degrees)`,
     'images: directions.png (facing the viewer, then turning to its left in 45-degree steps), turntable.png, ' +
       (strips.length > 0 ? 'walks.png (one row per direction)' : 'no walks (no retarget.json)'),

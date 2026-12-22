@@ -6,7 +6,7 @@ import type { TemplateDefaults, TemplateName } from './templates.ts'
 export type StarterFiles = Record<string, unknown>
 
 type Joints = Record<string, Vec3>
-type Body = {
+export type Body = {
   joints: Joints
   parts: Part[]
   legs: Array<{ tag: string, side: 'left' | 'right' }>
@@ -60,7 +60,7 @@ function addLeg (body: Body, tag: string, hip: Vec3, shape: LegShape): void {
   )
 }
 
-function biped (): Body {
+export function biped (): Body {
   const body: Body = {
     joints: {
       pelvis: [0, 0.55, 0], chest: [0, 0.86, 0], head: [0, 1.04, 0], headTop: [0, 1.1, 0]
@@ -188,9 +188,12 @@ function motionOf (gait: Record<string, number>): unknown {
 }
 
 export function starterPackage (name: TemplateName): StarterFiles {
+  return packageOf(name, BODIES[name](), `${name}-starter`, 'A starter')
+}
+
+export function packageOf (name: TemplateName, body: Body, title: string, made: string): StarterFiles {
   const template = listTemplates().find(t => t.name === name)
   if (template === undefined) throw new Error(`unknown template '${name}'`)
-  const body = BODIES[name]()
   const top = (part: Part): number => {
     if (part.shape !== 'capsule') return 0
     return Math.max(body.joints[part.a][1] + part.radiusA, body.joints[part.b][1] + part.radiusB)
@@ -205,11 +208,11 @@ export function starterPackage (name: TemplateName): StarterFiles {
   ]
   const gait = { ...gaitOf(template, body.legLength), ...body.tunedGait }
   return {
-    'character.json': { name: `${name}-starter`, description: `A starter ${name}: ${template.description}.` },
-    'mannequin.json': { name: `${name}-starter`, height, joints: body.joints, parts: body.parts, decals: [] },
+    'character.json': { name: title, description: `${made} ${name}: ${template.description}.` },
+    'mannequin.json': { name: title, height, joints: body.joints, parts: body.parts, decals: [] },
     'rig.json': { template: name, pelvis: 'pelvis', upperBody: body.upperBody, limbs, gait },
     'style.json': {
-      name: `${name}-starter`,
+      name: title,
       light: [-0.5, 0.7, 0.5],
       bands: [0.05, 0.6],
       outline: '#1b1421',

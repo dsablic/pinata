@@ -15,16 +15,20 @@ export type SkinPart = {
 export const VIEWS = ['front', 'frontSide', 'side', 'backSide', 'back'] as const
 export type ViewName = typeof VIEWS[number]
 
+export type SkinView = { parts: Record<string, SkinPart>, joints?: Record<string, [number, number]> }
+
 export type Skin = {
   name: string
   view?: 'side-right'
+  asDrawn?: boolean
   palette: Record<string, string>
   parts: Record<string, SkinPart>
-  views?: Record<ViewName, { parts: Record<string, SkinPart> }>
+  views?: Record<ViewName, SkinView>
 }
 
 export const TRANSPARENT_CHAR = '.'
 export const MAX_COLOURS = 16
+export const MAX_DRAWN_COLOURS = 32
 export const MAX_SPRITE_SIZE = 64
 
 const SPRITE_FORM = '{ "rows": ["bb", "bb"], "pivotA": [0, 0] }'
@@ -32,7 +36,7 @@ export const ONE_VIEW_FORM = `"view": "side-right", "parts": { "torso": ${SPRITE
 export const FIVE_VIEW_FORM = `"views": { "front": { "parts": { "torso": ${SPRITE_FORM} } }, ` +
   '"frontSide": { "parts": {} }, "side": { "parts": {} }, "backSide": { "parts": {} }, "back": { "parts": {} } }'
 
-const SKIN_FIELDS = ['name', 'view', 'palette', 'parts', 'views'] as const
+const SKIN_FIELDS = ['name', 'view', 'asDrawn', 'palette', 'parts', 'views'] as const
 const PART_FIELDS = ['rows', 'pivotA', 'pivotB', 'hidden', 'upright', 'layer', 'from'] as const
 
 export function validateSkin (input: unknown): Validated<Skin> {
@@ -40,7 +44,13 @@ export function validateSkin (input: unknown): Validated<Skin> {
   const errors: ValidationError[] = []
   checkKnownKeys(input, SKIN_FIELDS, '', errors)
   if (!isNonEmptyString(input.name)) errors.push({ path: 'name', message: 'expected a non-empty string' })
-  const palette = validatePalette(input.palette, errors)
+  if (input.asDrawn !== undefined && typeof input.asDrawn !== 'boolean') {
+    errors.push({ path: 'asDrawn', message: 'expected true or false' })
+  }
+  if (input.asDrawn === true && input.views === undefined) {
+    errors.push({ path: 'asDrawn', message: `needs the eight-direction form: ${FIVE_VIEW_FORM}` })
+  }
+  const palette = validatePalette(input.palette, input.asDrawn === true ? MAX_DRAWN_COLOURS : MAX_COLOURS, errors)
   if (input.views !== undefined) {
     if (input.view !== undefined || input.parts !== undefined) {
       errors.push({
@@ -64,7 +74,8 @@ export function validateSkin (input: unknown): Validated<Skin> {
           })
           return false
         }
-        checkKnownKeys(drawn, ['parts'], `views.${view}`, errors)
+        checkKnownKeys(drawn, input.asDrawn === true ? ['parts', 'joints'] : ['parts'], `views.${view}`, errors)
+        validateJoints(drawn.joints, `views.${view}.joints`, errors)
         return true
       })
       if (errors.length > 0) return { errors }
@@ -74,6 +85,9 @@ export function validateSkin (input: unknown): Validated<Skin> {
         for (const [name, part] of Object.entries(partsOf(view))) {
           const path = `views.${view}.parts.${name}`
           validatePart(part, path, palette, errors)
+          if (input.asDrawn === true && isRecord(part) && part.upright !== undefined) {
+            errors.push({ path: `${path}.upright`, message: 'an asDrawn sprite already stands as drawn; drop upright' })
+          }
           if (isRecord(part) && part.upright === true && errors.every(e => !e.path.startsWith(path))) {
             partsOf(view)[name] = laidDown(part as SkinPart, path, errors)
           }
@@ -108,7 +122,7 @@ export function validateSkin (input: unknown): Validated<Skin> {
   return { value: structuredClone(input) as unknown as Skin, errors }
 }
 
-function validatePalette (palette: unknown, errors: ValidationError[]): Set<string> {
+function validatePalette (palette: unknown, limit: number, errors: ValidationError[]): Set<string> {
   const known = new Set<string>()
   if (!isRecord(palette)) {
     errors.push({ path: 'palette', message: "expected an object mapping one character to '#rrggbb'" })
@@ -116,8 +130,8 @@ function validatePalette (palette: unknown, errors: ValidationError[]): Set<stri
   }
   const entries = Object.entries(palette)
   if (entries.length === 0) errors.push({ path: 'palette', message: 'expected at least one colour' })
-  if (entries.length > MAX_COLOURS) {
-    errors.push({ path: 'palette', message: `has ${entries.length} colours; use at most ${MAX_COLOURS}` })
+  if (entries.length > limit) {
+    errors.push({ path: 'palette', message: `has ${entries.length} colours; use at most ${limit}` })
   }
   for (const [key, value] of entries) {
     if ([...key].length !== 1) {
@@ -221,12 +235,36 @@ function validatePivot (pivot: unknown, path: string, size: Size, errors: Valida
   }
 }
 
-export function checkSkin (skin: Skin, mannequin: Mannequin): ValidationError[] {
-  if (skin.views === undefined) return checkParts(skin.parts, mannequin, 'parts')
-  return VIEWS.flatMap(view => checkParts(skin.views![view].parts, mannequin, `views.${view}.parts`))
+function validateJoints (joints: unknown, path: string, errors: ValidationError[]): void {
+  if (joints === undefined) return
+  const isPixel = (at: unknown): boolean => Array.isArray(at) && at.length === 2 && at.every(Number.isInteger)
+  if (!isRecord(joints) || !Object.values(joints).every(isPixel)) {
+    const form = '{ "shoulderL": [6, -25] }'
+    errors.push({ path, message: `expected joint names mapped to whole pixels from the ground's middle: ${form}` })
+  }
 }
 
-function checkParts (parts: Record<string, SkinPart>, mannequin: Mannequin, at: string): ValidationError[] {
+export function checkSkin (skin: Skin, mannequin: Mannequin): ValidationError[] {
+  if (skin.views === undefined) return checkParts(skin.parts, mannequin, 'parts')
+  const lying = skin.asDrawn !== true
+  return VIEWS.flatMap(view => {
+    const { parts, joints = {} } = skin.views![view]
+    const at = `views.${view}.joints`
+    const unknown = Object.keys(joints).filter(joint => !Object.hasOwn(mannequin.joints, joint))
+    const used = lying ? [] : [...new Set(mannequin.parts.flatMap(({ a, b }) => [a, b]))]
+    return [
+      ...checkParts(parts, mannequin, `views.${view}.parts`, lying),
+      ...unknown.map(joint => ({ path: `${at}.${joint}`, message: 'unknown joint' })),
+      ...used.filter(joint => !Object.hasOwn(joints, joint)).map(joint => {
+        return { path: `${at}.${joint}`, message: 'missing: where the art shows this joint, from the ground\'s middle' }
+      })
+    ]
+  })
+}
+
+function checkParts (
+  parts: Record<string, SkinPart>, mannequin: Mannequin, at: string, lying = true
+): ValidationError[] {
   const errors: ValidationError[] = []
   const names = new Set(mannequin.parts.map(p => p.name))
   for (const part of mannequin.parts) {
@@ -237,7 +275,7 @@ function checkParts (parts: Record<string, SkinPart>, mannequin: Mannequin, at: 
         message: `no sprite for part '${part.name}'; draw it, or add { "hidden": true } if it is not visible`
       })
     } else if (sprite.hidden !== true && part.a !== part.b) {
-      checkTwoJoint(sprite, `${at}.${part.name}`, errors)
+      checkTwoJoint(sprite, `${at}.${part.name}`, lying, errors)
     }
   }
   for (const name of Object.keys(parts)) {
@@ -247,12 +285,13 @@ function checkParts (parts: Record<string, SkinPart>, mannequin: Mannequin, at: 
   return errors
 }
 
-function checkTwoJoint (sprite: SkinPart, path: string, errors: ValidationError[]): void {
+function checkTwoJoint (sprite: SkinPart, path: string, lying: boolean, errors: ValidationError[]): void {
   const { pivotA, pivotB } = sprite
   if (pivotA === undefined) return
   if (pivotB === undefined) {
+    if (!lying) return
     errors.push({ path: `${path}.pivotB`, message: 'this part spans two joints; add pivotB, the pixel at joint b' })
-  } else if (pivotB[1] !== pivotA[1] || pivotB[0] <= pivotA[0]) {
+  } else if (lying && (pivotB[1] !== pivotA[1] || pivotB[0] <= pivotA[0])) {
     errors.push({
       path: `${path}.pivotB`,
       message: `pivotB [${pivotB}] must be on the same row as pivotA [${pivotA}] and to its right ` +

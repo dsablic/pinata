@@ -1,0 +1,250 @@
+import type { Mannequin } from '../formats/mannequin.ts'
+import {
+  checkSkin, MAX_DRAWN_COLOURS, MAX_SPRITE_SIZE, TRANSPARENT_CHAR, validateSkin, VIEWS
+} from '../formats/skin.ts'
+import type { Skin, SkinPart, ViewName } from '../formats/skin.ts'
+import { biped } from '../formats/starter.ts'
+import type { StarterFiles } from '../formats/starter.ts'
+import { getPixel, TRANSPARENT } from '../image.ts'
+import type { Image } from '../image.ts'
+import { canvasOf } from '../export/record.ts'
+import { formatErrors } from '../formats/validate.ts'
+import { freshPainting, paintSprite } from '../page/sprite.ts'
+import type { Skinned } from '../page/sprite.ts'
+import type { Camera } from '../raster/camera.ts'
+import { turnToWorld } from '../world/yaw.ts'
+import { bonesOf, cutParts, layerOf, widthsOf } from './cut.ts'
+import { figuresOf } from './figures.ts'
+import { fitJoints, fittedPackage, restPixel, swappedSides, worstHeight, yawOf } from './fit.ts'
+import type { Joints, Placed, Views } from './fit.ts'
+import { fillHidden, keyOf, pointOf } from './hidden.ts'
+import type { Filled } from './hidden.ts'
+import { normalise } from './normalise.ts'
+import type { Normalised, NormalisedView, Source } from './normalise.ts'
+import type { Marks, MarkedView, Point } from './points.ts'
+
+export type Hidden = { view: ViewName, part: string, invented: number, seen: number }
+export type RoundTrip = { view: ViewName, changed: number }
+export type Imported = {
+  files: StarterFiles
+  look: Skinned
+  views: Partial<Record<ViewName, Image>>
+  normalised: Normalised
+  hidden: Hidden[]
+  copied: Partial<Record<ViewName, ViewName>>
+  roundTrip: RoundTrip[]
+  misfit: { joint: string, view: string, pixels: number }
+}
+
+const KEYS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
+const SIDE = VIEWS.indexOf('side')
+const SOLE_REACH = 3
+const SOLE_SHARE = 0.1
+const UPRIGHT = 'head'
+
+type Art = { image: Image, unreduced: Image, placed: Placed, widths: Record<string, number>, tall: number }
+
+function soleUnder (image: Image, [cx, cy]: Point, deepest: number): number {
+  const columns = Array.from({ length: 2 * SOLE_REACH + 1 }, (_, i) => cx + i - SOLE_REACH)
+  const soles = columns.map(x => {
+    let y = cy
+    while (getPixel(image, x, y + 1) !== TRANSPARENT) y++
+    return y
+  })
+  return Math.max(cy, ...soles.filter(y => y - cy <= deepest))
+}
+
+function groundOf (image: Image, points: Record<string, Point>): number {
+  const feet = ['ankleL', 'toeL', 'ankleR', 'toeR'].filter(joint => points[joint] !== undefined)
+  const deepest = SOLE_SHARE * (Math.max(...feet.map(joint => points[joint][1])) - points.headTop[1])
+  if (feet.length > 0) return 1 + Math.max(...feet.map(joint => soleUnder(image, points[joint], deepest)))
+  return 1 + Math.max(...figuresOf(image).regions[0].map(at => Math.floor(at / image.width)))
+}
+
+function artOf (marked: MarkedView, { image, unreduced, scale, origin }: NormalisedView): Art {
+  const toArt = ([x, y]: Point): Point => {
+    return [Math.floor((x - origin[0]) / scale), Math.floor((y - origin[1]) / scale)]
+  }
+  const points = Object.fromEntries(Object.entries(marked.points).map(([joint, at]) => [joint, toArt(at)]))
+  const ground = groundOf(image, points)
+  const tall = ground - points.headTop[1]
+  const given = Object.entries(marked.widths ?? {}).map(([part, width]) => [part, width / scale])
+  const widths = { ...widthsOf(points, tall), ...Object.fromEntries(given) }
+  return { image, unreduced, placed: { points, centre: points.pelvis[0], ground }, widths, tall }
+}
+
+function spriteOf ({ own, invented }: Filled, pivots: Point[], letters: Map<number, string>, layer: number): SkinPart {
+  const cells = new Map([...invented, ...own])
+  if (cells.size === 0) return { hidden: true }
+  const at = [...[...cells.keys()].map(pointOf), ...pivots]
+  const [left, top] = [0, 1].map(k => Math.min(...at.map(p => p[k])))
+  const [right, bottom] = [0, 1].map(k => Math.max(...at.map(p => p[k])))
+  const rows = Array.from({ length: bottom - top + 1 }, (_, y) => {
+    return Array.from({ length: right - left + 1 }, (_, x) => {
+      const rgb = cells.get(keyOf(left + x, top + y))
+      return rgb === undefined ? TRANSPARENT_CHAR : letters.get(rgb) as string
+    }).join('')
+  })
+  const [pivotA, pivotB] = pivots.map(([x, y]): Point => [x - left, y - top])
+  return { rows, pivotA, pivotB, layer }
+}
+
+function outlineOf (image: Image): number {
+  const counts = new Map<number, number>()
+  for (let y = 0; y < image.height; y++) {
+    for (let x = 0; x < image.width; x++) {
+      const rgb = getPixel(image, x, y)
+      if (rgb === TRANSPARENT) continue
+      const beside = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => getPixel(image, x + dx, y + dy))
+      if (beside.includes(TRANSPARENT)) counts.set(rgb, (counts.get(rgb) ?? 0) + 1)
+    }
+  }
+  return [...counts].reduce((best, one) => one[1] > best[1] ? one : best)[0]
+}
+
+type CutView = { parts: Record<string, SkinPart>, hidden: Hidden[], joints: Record<string, Point> }
+
+function cutView (view: ViewName, art: Art, joints: Joints, letters: Map<number, string>): CutView {
+  const { image, placed: { points, centre, ground }, widths } = art
+  const fitted = Object.fromEntries(Object.keys(joints).map((joint): [string, Point] => {
+    const [u, v] = restPixel(joints, joint, view)
+    return [joint, points[joint] ?? [u + centre, v + ground]]
+  }))
+  const { parts } = biped()
+  const all = bonesOf(parts, fitted, widths).sort((a, b) => layerOf(a.name, view) - layerOf(b.name, view))
+  const keys = Array.from({ length: image.width * image.height }, (_, i) => {
+    return keyOf(i % image.width - centre, Math.floor(i / image.width) - ground)
+  })
+  const colours = new Map(keys.map((key, i) => [key, getPixel(image, i % image.width, Math.floor(i / image.width))]))
+  const local = (p: Point): Point => [p[0] - centre, p[1] - ground]
+  const placed = all.map(bone => ({ ...bone, a: local(bone.a), b: local(bone.b) }))
+  const filled = fillHidden(cutParts(image, all), colours, placed, view, keys, outlineOf(image))
+  const sprites = filled.map((part): [string, SkinPart] => {
+    const { a, b } = parts.find(({ name }) => name === part.name) as { a: string, b: string }
+    const pivots = [local(fitted[a]), local(fitted[b])]
+    const { pivotB, ...sprite } = spriteOf(part, pivots, letters, layerOf(part.name, view))
+    return [part.name, part.name === UPRIGHT || pivotB === undefined ? sprite : { ...sprite, pivotB }]
+  })
+  const hidden = filled.filter(part => part.invented.size > 0 || part.own.size === 0).map(part => {
+    return { view, part: part.name, invented: part.invented.size, seen: part.own.size }
+  })
+  const drawnAt = Object.fromEntries(Object.entries(fitted).map(([joint, at]) => [joint, local(at)]))
+  return { parts: Object.fromEntries(sprites), hidden, joints: drawnAt }
+}
+
+function nearestView (view: ViewName, drawn: ViewName[]): ViewName {
+  const at = VIEWS.indexOf(view)
+  const away = (other: ViewName): [number, number] => {
+    return [Math.abs(VIEWS.indexOf(other) - at), Math.abs(VIEWS.indexOf(other) - SIDE)]
+  }
+  return drawn.reduce((best, other) => {
+    const [a, b] = [away(other), away(best)]
+    return a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]) ? other : best
+  })
+}
+
+function layered (parts: Record<string, SkinPart>, view: ViewName): Record<string, SkinPart> {
+  return Object.fromEntries(Object.entries(parts).map(([name, part]) => {
+    return [name, part.hidden === true ? part : { ...part, layer: layerOf(name, view) }]
+  }))
+}
+
+export function restImage (look: Skinned, view: ViewName, box: Camera): Image {
+  const yaw = yawOf(view)
+  const rest = Object.entries(look.skin.mannequin.joints)
+  const joints = Object.fromEntries(rest.map(([name, at]) => [name, turnToWorld(at, yaw)]))
+  return paintSprite(look, freshPainting(), box, { joints, curves: {}, anchor: [0, 0, 0], yaw }).image
+}
+
+export function changedShare (art: Art, drawn: Image, box: Camera): number {
+  const { unreduced, placed: { centre, ground } } = art
+  const [left, top] = [Math.floor(box.width / 2) - centre, box.baseline - ground]
+  let [changed, opaque] = [0, 0]
+  for (let y = Math.min(0, top); y < Math.max(box.height, top + unreduced.height); y++) {
+    for (let x = Math.min(0, left); x < Math.max(box.width, left + unreduced.width); x++) {
+      const source = getPixel(unreduced, x - left, y - top)
+      if (source !== TRANSPARENT) opaque++
+      if (source !== getPixel(drawn, x, y)) changed++
+    }
+  }
+  return changed / opaque
+}
+
+function refuseUnread (views: NormalisedView[]): void {
+  const unread = views.filter(({ kind }) => kind === 'no grid')
+  if (unread.length === 0) return
+  const names = unread.map(({ name }) => name).join(', ')
+  throw new Error(`no pixel grid found in ${names}: give pixel art of at most ${MAX_SPRITE_SIZE} art pixels tall`)
+}
+
+function refuseUnloadable (input: unknown, mannequin: Mannequin): Skin {
+  const { value, errors } = validateSkin(input)
+  const all = value === undefined ? errors : checkSkin(value, mannequin)
+  if (value === undefined || all.length > 0) throw new Error(formatErrors('the cut skin', all))
+  return value
+}
+
+function refuseUncuttable (arts: Map<ViewName, Art>): void {
+  const problems = [...arts].flatMap(([view, { image, placed, tall }]) => {
+    if (tall > MAX_SPRITE_SIZE) {
+      return [`view ${view} is ${tall} art pixels tall and at most ${MAX_SPRITE_SIZE} can be cut: give smaller art`]
+    }
+    const swapped = swappedSides(view, placed.points).map(joint => {
+      return `view ${view}: ${joint}L and ${joint}R are swapped or on one column: L is the character's own left`
+    })
+    const off = Object.entries(placed.points).filter(([, at]) => !isOnFigure(image, at)).map(([joint]) => {
+      return `view ${view}: point '${joint}' is off the figure: move it onto the art`
+    })
+    return [...swapped, ...off]
+  })
+  if (problems.length > 0) throw new Error(problems.join('\n'))
+}
+
+function isOnFigure (image: Image, [cx, cy]: Point): boolean {
+  const near = [-1, 0, 1]
+  return near.some(dy => near.some(dx => getPixel(image, cx + dx, cy + dy) !== TRANSPARENT))
+}
+
+export function importCharacter (marks: Marks, images: Source[]): Imported {
+  const normalised = normalise(images, { colours: MAX_DRAWN_COLOURS })
+  const drawn = VIEWS.filter(view => marks.views[view] !== undefined)
+  const arts = new Map(drawn.map((view): [ViewName, Art] => {
+    const found = normalised.views.find(({ name }) => name === view) as NormalisedView
+    return [view, artOf(marks.views[view] as MarkedView, found)]
+  }))
+  refuseUnread(normalised.views)
+  refuseUncuttable(arts)
+  const views: Views = Object.fromEntries([...arts].map(([view, { placed }]) => [view, placed]))
+  const joints = fitJoints(views)
+  const [first] = arts.values()
+  const given = [...arts].flatMap(([view, { widths }]) => {
+    return Object.keys(marks.views[view]?.widths ?? {}).map((part): [string, number] => [part, widths[part]])
+  })
+  const widths = { ...first.widths, ...Object.fromEntries(given) }
+  const radii = Object.fromEntries(Object.entries(widths).map(([part, width]) => [part, width / 2]))
+  const files = fittedPackage(marks.name, joints, radii)
+  const letters = new Map(normalised.palette.map((rgb, i) => [rgb, KEYS[i]]))
+  const cuts = new Map([...arts].map(([view, art]) => [view, cutView(view, art, joints, letters)]))
+  const missing = VIEWS.filter(view => !arts.has(view))
+  const copied = Object.fromEntries(missing.map(view => [view, nearestView(view, drawn)]))
+  const skinViews = Object.fromEntries(VIEWS.map(view => {
+    const { parts, joints: drawnAt } = cuts.get(copied[view] ?? view) as CutView
+    return [view, { parts: layered(parts, view), joints: drawnAt }]
+  }))
+  const palette = Object.fromEntries([...letters].map(([rgb, key]) => [key, `#${rgb.toString(16).padStart(6, '0')}`]))
+  const file = { name: marks.name, asDrawn: true, palette, views: skinViews }
+  const mannequin = files['mannequin.json'] as Mannequin
+  const skin = refuseUnloadable(file, mannequin)
+  const look: Skinned = { mannequin, style: files['style.json'] as Skinned['style'], skin: { skin, mannequin } }
+  const box = canvasOf({ look })
+  return {
+    files: { ...files, 'skin.json': file },
+    views: Object.fromEntries([...arts].map(([view, { image }]) => [view, image])),
+    normalised,
+    hidden: [...cuts.values()].flatMap(cut => cut.hidden),
+    copied,
+    look,
+    roundTrip: [...arts].map(([view, art]) => ({ view, changed: changedShare(art, restImage(look, view, box), box) })),
+    misfit: worstHeight(joints, views)
+  }
+}

@@ -109,8 +109,8 @@ side and back standing frames, with the points marked by an agent:
 
 - `check` fails on both for the three-quarter views, which are copies of the side view until batch B draws them, and on
   the clothed one for `maxThinFraction` (0.50 against 0.25), a gate on the fitted mannequin.
-- The walk's stride is short beside the LPC hand animation: it follows the leg length, and LPC legs are 28% of the
-  height and are stretched by hand in the walk.
+- From the side, the feet in the walk spread as wide as in the LPC hand animation: 24 px at most against 25 on both
+  characters.
 
 - Art with no grid or too tall is converted at a chosen body height, with the comparison sheet and the lost-detail
   lines. A CC0 vector character (Kenney's modular pack, front view, 588 px) converts at 48 px with its eyes, brows and
@@ -127,5 +127,8 @@ side and back standing frames, with the points marked by an agent:
 - Two CC0 sprites import with no pixel differing: a 31 px character from its front, side and back frames, and a 63 px
   caped hero from the front. `check` fails the small one on `kneeSpeedDegPerSec` (799 against 600), `idleFootMisses` (4)
   and the three-quarter copies, and its short legs make the walk hard to read beside its own hand animation.
+- The small sprite's feet spread 11 px at most against 17 in its hand animation. Its legs are 6 px long, and a wider
+  swing (`amplitude` up to 1.8, `stride` up to 1.7) adds 1 to 2 px: the hand animation stretches the legs, which the rig
+  does not do.
 
 Open in batch A: an image-model character, and the small sprite's failing gates.

@@ -2079,6 +2079,35 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 - The importer compares the views' heights on the marked bodies, not the whole figures, which differ by what the
   character holds up.
 
+### `turned.ts`
+
+- A missing three-quarter view with both its neighbours drawn is turned from them; with one neighbour it stays a copy
+  with a banded guide. A copy of the side view reads as a side view, and the bands lose the face the art has.
+- Head and torso are elliptical cylinders, row by row: as broad as the row of the front or back view and as deep as that
+  of the side view. Each column of the turned row takes its pixel from the view that shows that part of the surface.
+  The seam lies 55 degrees round on the head and 80 on the torso. From the front the side view supplies only what is
+  behind the ear, or its eye stands beside the front view's two.
+- Rows of the two views are matched by their height over the ground, not from the neck, which the views may mark at
+  different heights.
+- The side view's head counts only down to the neck: the cut can leave a strip of cape or robe on it, which turned with
+  the head as streaks. What the front or back view shows below that (a beard, long hair) hangs at the front of the face
+  or the back of the head, narrowed by the turn.
+- The torso's row widths are smoothed over two rows either way, since cutting the arms away leaves notches. The head's
+  are not: smoothing squared off its top.
+- Limbs are the front or back view's pixels slanted to the turned joints, and feet are the side view's, whose toes point
+  where the character faces. A held item keeps the direction it has in the front or back view.
+- Joints are turned from where the two drawings show them, since the fitted rig's perspective is not the art's.
+- Outline pixels the importer guessed under other parts take the colour beside them before turning, or they show as
+  cracks where parts have moved. The finished figure then gets one closed outline, from its parts together. Edges that
+  another part covers at rest get the outline too, and where a lower part only touches the one over it, a line one pixel
+  wide is put underneath, so a limb that lifts away leaves a closed edge. Neither shows at rest.
+- Gaps of up to 2% of the figure that open between parts are filled, each into the part it borders most. Filled into
+  the torso, a gap between the legs hung there as a strand when they parted. Larger gaps stay open: at 64 px the space
+  between an arm and the body can close into one.
+- A turned view must not make an import fail. If the package would not load (a slanted sprite over 64 px) or its
+  unpainted guides would not import again, fewer views are turned, down to none, and the rest are copies.
+- The turned view is also its own guide, cropped with a margin, so painting starts from it.
+
 ### `points.ts`
 
 - Every joint must be marked in at least one view, since a guessed joint cuts the art in the wrong place unnoticed. The

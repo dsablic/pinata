@@ -11,9 +11,9 @@ import { createImage, getPixel, parseHex, setPixel, TRANSPARENT, upscale } from 
 import type { Image } from '../src/image.ts'
 import { importCharacter } from '../src/import/character.ts'
 import type { Imported } from '../src/import/character.ts'
-import type { ViewName } from '../src/formats/skin.ts'
+import type { SkinPart, ViewName } from '../src/formats/skin.ts'
 import { bonesOf, cutParts, nearFirst, widthsOf } from '../src/import/cut.ts'
-import { figuresOf } from '../src/import/figures.ts'
+import { figuresOf, regionsOf } from '../src/import/figures.ts'
 import { camera } from '../src/import/fit.ts'
 import type { Guide } from '../src/import/guides.ts'
 import { validateMarks } from '../src/import/points.ts'
@@ -83,8 +83,12 @@ function bar (image: Image, x0: number, y0: number, width: number, height: numbe
   for (let y = y0; y < y0 + height; y++) for (let x = x0; x < x0 + width; x++) setPixel(image, x, y, rgb)
 }
 
+function cardinal (views: Standing[]): Standing[] {
+  return views.filter(({ name }) => ['front', 'side', 'back'].includes(name))
+}
+
 const IMPORTED = importCharacter(marksOf(KNIGHT), KNIGHT)
-const CARDINAL = KNIGHT.filter(({ name }) => ['front', 'side', 'back'].includes(name))
+const CARDINAL = cardinal(KNIGHT)
 
 test('a character imported from its five views stands as it was drawn', () => {
   assert.equal(IMPORTED.roundTrip.length, 5)
@@ -340,6 +344,10 @@ test('a near arm reaching across the chest is hidden at three quarters from behi
   }
 })
 
+function lineColours ({ look: { skin: { skin } } }: Imported): Set<number> {
+  return new Set((skin.lines ?? []).map(key => parseHex(skin.palette[key])))
+}
+
 test('a bent leg is one shape with one closed outline', () => {
   const { hipR, kneeR, ankleR } = IMPORTED.look.skin.mannequin.joints
   const [thigh, shin] = [hipR[1] - kneeR[1], kneeR[1] - ankleR[1]]
@@ -349,8 +357,7 @@ test('a bent leg is one shape with one closed outline', () => {
     if (joint === 'ankleR') return [knee[0], knee[1] - 0.7 * shin, knee[2] - 0.7 * shin]
     return joint === 'toeR' ? [knee[0], knee[1] - shin, knee[2] - 0.5 * shin] : at
   }
-  const { skin } = IMPORTED.look.skin
-  const lines = new Set((skin.lines ?? []).map(key => parseHex(skin.palette[key])))
+  const lines = lineColours(IMPORTED)
   const image = drawn(IMPORTED, Math.PI / 2, freshPainting(), 160, bend)
   const [left, foot] = [80, 140]
   const edges: number[] = []
@@ -653,8 +660,7 @@ test('a large coloured weapon does not give the outline its colour', () => {
   const armed = edited(KNIGHT[0], image => {
     for (const dx of [0, 3, 6, 9, 12]) bar(image, x - 14 + dx, 0, 2, image.height - 4, 0xc08040)
   })
-  const lines = ({ look: { skin: { skin } } }: Imported): string[] => (skin.lines ?? []).map(key => skin.palette[key])
-  assert.ok(!lines(importCharacter(marksOf([armed]), [armed])).includes('#c08040'))
+  assert.ok(!lineColours(importCharacter(marksOf([armed]), [armed])).has(0xc08040))
 })
 
 test('a view copied to the other side of the body has the limbs on their own sides', () => {
@@ -664,6 +670,182 @@ test('a view copied to the other side of the body has the limbs on their own sid
     assert.ok(front.joints.shoulderL[0] > front.joints.shoulderR[0])
     assert.ok(back.joints.shoulderL[0] < back.joints.shoulderR[0])
   }
+})
+
+type Joints2d = Record<string, Point>
+
+const NEXT = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+const LIMBS = ['upperArm', 'thigh', 'shin'].flatMap(name => [`${name}L`, `${name}R`])
+const THREE_QUARTER: ViewName[] = ['frontSide', 'backSide']
+
+function resting (imported: Imported, view: ViewName): Image {
+  return drawn(imported, ['front', 'frontSide', 'side', 'backSide', 'back'].indexOf(view) * Math.PI / 4)
+}
+
+function reversed (image: Image): Image {
+  const out = createImage(image.width, image.height)
+  for (let i = 0; i < image.width * image.height; i++) {
+    if (image.data[i * 4 + 3] === 0) setPixel(out, i % image.width, Math.floor(i / image.width), 0)
+  }
+  return out
+}
+
+function openShare (image: Image, imported: Imported): number {
+  const lines = lineColours(imported)
+  const cells = Array.from({ length: image.width * image.height }, (_, i) => {
+    return [i % image.width, Math.floor(i / image.width)]
+  })
+  const edge = cells.filter(([x, y]) => getPixel(image, x, y) !== TRANSPARENT && NEXT.some(([dx, dy]) => {
+    return getPixel(image, x + dx, y + dy) === TRANSPARENT
+  }))
+  return edge.filter(([x, y]) => !lines.has(getPixel(image, x, y))).length / edge.length
+}
+
+function placesOf (image: Image, rgb: number): number[] {
+  const places = Array.from({ length: image.width * image.height }, (_, i) => i)
+  return places.filter(i => getPixel(image, i % image.width, Math.floor(i / image.width)) === rgb)
+    .map(i => i % image.width)
+}
+
+test('a three-quarter view is turned only where both views beside it are drawn', () => {
+  const madeFrom = (names: string[]): Pick<Imported, 'turned' | 'copied'> => {
+    const views = KNIGHT.filter(({ name }) => names.includes(name))
+    const { turned, copied } = importCharacter(marksOf(views), views)
+    return { turned, copied }
+  }
+  const frontSide = { flat: 'front', side: 'side' }
+  const backSide = { flat: 'back', side: 'side' }
+  assert.deepEqual(madeFrom(['front', 'side', 'back']), { turned: { frontSide, backSide }, copied: {} })
+  assert.deepEqual(madeFrom(['front', 'side']), { turned: { frontSide }, copied: { backSide: 'side', back: 'side' } })
+  assert.deepEqual(madeFrom(['front', 'frontSide', 'side', 'back']), { turned: { backSide }, copied: {} })
+})
+
+test('a turned view is one piece without gaps, closed by the outline', () => {
+  for (const name of ['knight', 'dwarf', 'rogue', 'wizard']) {
+    const views = cardinal(standingViews(name))
+    const imported = importCharacter(marksOf(views), views)
+    for (const view of THREE_QUARTER) {
+      const image = resting(imported, view)
+      assert.equal(regionsOf(image).length, 1, `${name} ${view} has loose pieces`)
+      assert.equal(regionsOf(reversed(image)).length, 1, `${name} ${view} has holes`)
+      assert.equal(openShare(image, imported), 0, `${name} ${view} has an open edge`)
+    }
+  }
+})
+
+test('a turned view shows what each drawn view has on the side turned to the viewer', () => {
+  const [CHEST, CHEEK, NAPE] = [0x30c0c0, 0xc030c0, 0xc0c030]
+  const painted = cardinal(standingViews('rogue')).map(view => edited(view, image => {
+    const { chest: [x, y], headTop: [top, up] } = view.points
+    if (view.name === 'front') bar(image, x - 1, y + 5, 3, 3, CHEST)
+    if (view.name === 'side') bar(image, top + 1, up + 8, 3, 3, CHEEK)
+    if (view.name === 'side') bar(image, top - 5, up + 8, 3, 3, NAPE)
+  }))
+  const imported = importCharacter(marksOf(painted), painted)
+  const [front, back] = THREE_QUARTER.map(view => resting(imported, view))
+  const middle = (xs: number[]): number => xs.reduce((sum, x) => sum + x, 0) / xs.length
+  assert.ok(middle(placesOf(front, CHEST)) > middle(placesOf(resting(imported, 'front'), CHEST)) + 1)
+  assert.equal(placesOf(front, CHEEK).length, 0)
+  assert.ok(placesOf(front, NAPE).length > 0)
+  assert.ok(placesOf(back, CHEEK).length > 0)
+  assert.equal(placesOf(back, CHEST).length, 0)
+})
+
+for (const name of ['rogue', 'knight']) {
+  test(`a turned ${name} has its joints where the drawn one does, with limbs that reach them`, () => {
+    const views = standingViews(name)
+    const { look } = importCharacter(marksOf(cardinal(views)), cardinal(views))
+    const skinned = look.skin.skin.views as Record<string, { parts: Record<string, SkinPart>, joints: Joints2d }>
+    for (const view of THREE_QUARTER) {
+      const { points } = views.find(({ name }) => name === view) as Standing
+      const { parts, joints } = skinned[view]
+      const across = (of: Joints2d, joint: string): number => of[joint][0] - of.pelvis[0]
+      for (const joint of ['shoulderL', 'shoulderR', 'hipL', 'hipR', 'kneeL', 'kneeR']) {
+        const off = Math.abs(across(joints, joint) - across(points, joint))
+        assert.ok(off <= 2, `${view} ${joint} is ${off} px off`)
+      }
+      for (const limb of LIMBS) {
+        const { rows = [], pivotB: [x, y] = [0, 0] } = parts[limb]
+        const drawnAt = [...rows[y]].flatMap((key, i) => key === '.' ? [] : [i])
+        const middle = (drawnAt[0] + drawnAt[drawnAt.length - 1]) / 2
+        assert.ok(Math.abs(middle - x) <= 2, `${view} ${limb} ends beside its joint`)
+      }
+      assert.ok(joints.toeL[0] > joints.ankleL[0] && joints.toeR[0] > joints.ankleR[0], `${view} toes`)
+      assert.equal(parts.footR.rows?.[0].length, skinned.side.parts.footR.rows?.[0].length)
+    }
+  })
+}
+
+test('a moving character has no loose pieces or open outline in a turned view', () => {
+  const swing = (joint: string, at: Vec3): Vec3 => {
+    const reach: Record<string, number> = { knee: 0.12, ankle: 0.25, toe: 0.25, elbow: 0.12, wrist: 0.25, hand: 0.28 }
+    const way = (joint.endsWith('L') ? 1 : -1) * (/knee|ankle|toe/.test(joint) ? 1 : -1)
+    return [at[0], at[1], at[2] + way * (reach[joint.slice(0, -1)] ?? 0)]
+  }
+  for (const [name, height, most] of [['rogue', 64, 0.03], ['dwarf', 48, 0.02], ['knight', 48, 0.02]] as const) {
+    const views = cardinal(standingViews(name, height))
+    const imported = importCharacter(marksOf(views), views)
+    for (const yaw of [Math.PI / 4, 3 * Math.PI / 4]) {
+      const image = drawn(imported, yaw, freshPainting(), 160, swing)
+      assert.equal(regionsOf(image).length, 1, `${name} has loose pieces`)
+      const open = openShare(image, imported)
+      assert.ok(open <= most, `${name}: ${open} of the edge is open`)
+    }
+  }
+})
+
+test('a turned view keeps a beard whole at the front and shows no lines from under other parts', () => {
+  const views = cardinal(standingViews('wizard'))
+  const imported = importCharacter(marksOf(views), views)
+  const lines = lineColours(imported)
+  const [front, turned, side] = (['front', 'frontSide', 'side'] as ViewName[]).map(view => resting(imported, view))
+  const cellsWhere = (image: Image, is: (x: number, y: number) => boolean): Point[] => {
+    return Array.from({ length: image.width * image.height }, (_, i): Point => {
+      return [i % image.width, Math.floor(i / image.width)]
+    }).filter(([x, y]) => is(x, y))
+  }
+  const innerLines = (image: Image): number => cellsWhere(image, (x, y) => {
+    return lines.has(getPixel(image, x, y)) && NEXT.every(([dx, dy]) => getPixel(image, x + dx, y + dy) !== TRANSPARENT)
+  }).length
+  assert.ok(innerLines(turned) <= Math.max(innerLines(front), innerLines(side)) + 10, `${innerLines(turned)} lines`)
+  const tipOf = (image: Image): Point => cellsWhere(image, (x, y) => getPixel(image, x, y) >> 16 > 0xe8).at(-1) as Point
+  const [drawnTip, tip] = [tipOf(front), tipOf(turned)]
+  assert.ok(Math.abs(tip[1] - drawnTip[1]) <= 2 && tip[0] > drawnTip[0], `the beard ends at ${tip}, not ${drawnTip}`)
+})
+
+test('a long held item never refuses an import, whose guides import again', () => {
+  for (const [name, height, slope] of [['dwarf', 64, 0.4], ['knight', 48, 0]] as [string, number, number][]) {
+    const armed = cardinal(standingViews(name, height)).map(view => {
+      const margin = 70
+      const { width, height: tall } = view.image
+      const image = crop(view.image, { left: -margin, top: -margin, right: width + margin, bottom: tall + margin })
+      const points = Object.fromEntries(Object.entries(view.points).map(([joint, [x, y]]): [string, Point] => {
+        return [joint, [x + margin, y + margin]]
+      }))
+      const way = view.name === 'front' ? -1 : 1
+      const [x, y] = points.handR
+      if (view.name !== 'side') {
+        for (let i = 0; i < 60; i++) bar(image, x + way * i, y - 1 + Math.round(slope * i), 1, 3, 0x1a1a2a)
+      }
+      return { ...view, image, points }
+    })
+    const { redraw, views, guides } = importCharacter(marksOf(armed), armed)
+    const again = Object.keys(redraw.views).map(view => {
+      return { name: view, image: views[view as ViewName] ?? (guides[view as ViewName] as Guide).image }
+    })
+    assert.doesNotThrow(() => importCharacter(redraw, again), name)
+  }
+})
+
+test('the guide of a turned view imports unpainted as that view', () => {
+  inFolder(marksOf(CARDINAL), CARDINAL, dir => {
+    const first = importedInto(dir, 'points.json', 'one')
+    assert.match(first.said, /turned: view frontSide is made from front and side/)
+    assert.doesNotMatch(first.said, /is missing/)
+    const second = importedInto(join(dir, 'one', 'inputs'), 'points.json', 'two')
+    assert.equal(second.code, 0, second.said)
+    assert.doesNotMatch(second.said, /turned:|is missing/)
+  })
 })
 
 test('input that cannot become a character is refused by name', () => {

@@ -136,9 +136,9 @@ function neckShape (from: Point, to: Point, head: Pixel[], width: number, outlin
   return limbShape(bone, {}, [{ at: [0, 0], rgb }])
 }
 
-function onDrawn (painted: Shape, at: Point): Point {
+export function onDrawn (painted: Point[], at: Point): Point {
   const away = ([x, y]: Point): number => Math.max(Math.abs(x - at[0]), Math.abs(y - at[1]))
-  const near = [...painted.keys()].map(pointOf).reduce((best, one) => away(one) < away(best) ? one : best)
+  const near = painted.reduce((best, one) => away(one) < away(best) ? one : best)
   return away(near) <= 1 ? at : near
 }
 
@@ -187,8 +187,9 @@ export function guideOf (view: ViewName, { joints, widths, source, outline }: Gu
     const [x, y] = pointOf(key)
     setPixel(image, x - left, y - top, rgb)
   }
+  const shape = [...painted.keys()].map(pointOf)
   const points = Object.fromEntries(Object.entries(placed).map(([joint, joined]): [string, Point] => {
-    const [x, y] = onDrawn(painted, joined)
+    const [x, y] = onDrawn(shape, joined)
     return [joint, [x - left, y - top]]
   }))
   return { image, points }

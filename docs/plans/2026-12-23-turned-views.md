@@ -31,3 +31,31 @@ plan builds those views from both neighbours. It is part of batch B of
 | Directions | the parent plan's direction gates (idle 90%, each direction 2 of 3, walk 80%) | judged with the parent's batch B |
 
 The owner judges the look on the viewing page. Independent review after the batch.
+
+## Results
+
+| Gate | Result |
+|---|---|
+| Three-quarter check | met: no findings on the two LPC characters, the 31 px sprite and the model sheet |
+| Closer to drawn art | **missed**: lower on average in each view, but higher by more than 2 points on two characters |
+| Holds together | met at 48 px and on the four imported characters; **missed** at 64 px on two examples |
+| Round trip | met: 0.0% in every drawn view |
+| Existing outputs | met: byte-identical; imports with one neighbour or drawn three-quarter views unchanged |
+| Directions | not judged yet |
+
+Pixels that differ from the drawn three-quarter views, turned view against side copy, in percent:
+
+| Character | `frontSide` | `backSide` |
+|---|---|---|
+| knight | 73.0 against 77.0 | 77.0 against 71.6 |
+| dwarf | 73.7 against 79.3 | 65.1 against 84.6 |
+| rogue | 62.3 against 76.3 | 66.8 against 76.9 |
+| wizard | 56.3 against 54.0 | 61.4 against 56.7 |
+
+- The wizard's drawn three-quarter views are nearly its side view, so the copy scores well. The knight's turned cape is
+  narrower than the drawn one, and its sword keeps the direction of the back view.
+- At 64 px the rogue's `frontSide` has a hole of 46 px and the dwarf's `backSide` one of 28 px, where the space between
+  arm and body closes. They are left open.
+- In motion no frame of a walk or attack has loose pieces on the four characters measured. On average 1 to 4% of the
+  turned views' edge is without outline then, more than the 0 to 3% of side copies.
+- The face of the 31 px sprite is muddled: its features are one or two pixels wide.

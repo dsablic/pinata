@@ -45,7 +45,7 @@ function comparisonOf ({ sheet: sizes }: Conversion): Image {
 }
 
 function summaryOf (imported: Imported): { lines: string[], ok: boolean } {
-  const { conversion, normalised, roundTrip, misfit, hidden, copied } = imported
+  const { conversion, normalised, roundTrip, misfit, hidden, copied, turned, guides } = imported
   const problems = normalised.views.flatMap(view => view.problems.map(problem => `PROBLEM ${view.name}: ${problem}`))
   const notes = normalised.views.flatMap(view => view.notes.map(note => `note: ${view.name}: ${note}`))
   const trips = roundTrip.map(({ view, changed }) => {
@@ -70,7 +70,11 @@ function summaryOf (imported: Imported): { lines: string[], ok: boolean } {
       ...Object.entries(copied).map(([view, from]) => {
         return `to draw: view ${view} is missing and uses ${from}'s parts: paint over inputs/${guideName(view)}`
       }),
-      ...(Object.keys(copied).length === 0 ? [] : ['then import inputs/points.json into a new directory']),
+      ...Object.entries(turned).map(([view, { flat, side }]) => {
+        return `turned: view ${view} is made from ${flat} and ${side}: look at inputs/${guideName(view)} and ` +
+          'paint over it where it needs it'
+      }),
+      ...(Object.keys(guides).length === 0 ? [] : ['then import inputs/points.json into a new directory']),
       ...hidden.map(({ view, part, invented, seen }) => {
         return `to draw: ${view} ${part}: ${invented} hidden px filled in, ${seen} px seen` +
           (seen === 0 ? ': the art does not show it here' : '')

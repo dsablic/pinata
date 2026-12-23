@@ -97,12 +97,16 @@ images and marks the joints in pixels of each image:
   where it was, and the height that keeps it.
 - `roundTrip` compares the character at rest with the art and must pass. It says nothing about where the parts were
   cut: look at `pinata render` or an export for that. The `to draw` lines name what the art did not
-  show: the filled-in pixels under other parts, and the missing views, which start as copies of the nearest one. Edit
+  show: the filled-in pixels under other parts, and the missing views that start as copies of the nearest one. Edit
   the filled-in pixels in `skin.json`.
-- For each missing view there is a guide, `inputs/guide-<view>.png`: the fitted body turned to that view, in the art's
-  colours and at its size. Paint the view over it, on the same canvas, with the feet and joints where they are and in
-  the colours the art has (all views share 32), then import `inputs/points.json` into a new directory; it already names
-  every view and its joints.
+- Draw the front, the side and the back if you can: a missing three-quarter view is then built from the two beside it
+  and named in a `turned` line, unless the result would not import again (a held item nearly 64 px long). Its guide is
+  that view as built. Look at it, above all at faces, capes and held items, and paint over what is wrong.
+- For each other missing view the guide, `inputs/guide-<view>.png`, is the fitted body turned to that view, in the
+  art's colours and at its size.
+- Paint a view over its guide, on the same canvas, with the feet and joints where they are and in the colours the art
+  has (all views share 32), then import `inputs/points.json` into a new directory; it already names every view and its
+  joints.
 - The skin is `"asDrawn": true`: each sprite is kept as it stands in its view, with pivots at its two joints, up to 32
   colours and no outline added. A sprite without `pivotB` never turns (the head). A view's `joints` say where the art
   shows each joint, in pixels from the middle of the ground, x to the right and y down.

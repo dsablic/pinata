@@ -396,11 +396,16 @@ function assembled (marks: Marks, { normalised, conversion }: Sized, turnable: V
   }))
   const mannequin = files['mannequin.json'] as Mannequin
   const bones: Bones = Object.fromEntries(mannequin.parts.map(({ name, a, b }) => [name, [a, b]]))
+  const tones = new Map([...letters].map(([rgb, key]) => [key, okLab(rgb)]))
+  const apart = (one: string, other: string): number => {
+    const [a, b] = [one, other].map(key => tones.get(key) as number[])
+    return Math.hypot(...a.map((v, i) => v - b[i]))
+  }
   const skinViews = Object.fromEntries(VIEWS.map(view => {
     const sources = turned[view]
     if (sources !== undefined) {
       const [flat, side] = [sources.flat, sources.side].map(name => cuts.get(name) as CutView)
-      const made = turnedView(view, flat, side, bones, lines)
+      const made = turnedView(flat, side, { view, bones, look: { lines, apart } })
       const placed = { parts: layered(made.parts, view), joints: grounded(joints, made, view) }
       return [view, { ...placed, parts: heldTogether(placed, bones, lines) }]
     }

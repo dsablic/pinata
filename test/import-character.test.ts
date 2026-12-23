@@ -23,6 +23,8 @@ import type { Vec3 } from '../src/math/vec.ts'
 import { freshPainting, paintSprite } from '../src/page/sprite.ts'
 import { encodePng } from '../src/png/encode.ts'
 import { project } from '../src/raster/camera.ts'
+import { turnedView } from '../src/import/turned.ts'
+import type { Drawn } from '../src/import/turned.ts'
 import { runImport } from '../src/tool/import.ts'
 import { turnToWorld } from '../src/world/yaw.ts'
 import { damaged, EYE, illustrated, standingViews } from './import-fixtures.ts'
@@ -792,6 +794,58 @@ test('a moving character has no loose pieces or open outline in a turned view', 
       assert.ok(open <= most, `${name}: ${open} of the edge is open`)
     }
   }
+})
+
+test('a turned head has one face with both eyes, and its ear where the side view has it', () => {
+  const [HAIR, FACE] = [0xc05010, 0xf8d0b0]
+  const painted = cardinal(standingViews('rogue')).map(view => edited(view, image => {
+    const { head: [, neck] } = view.points
+    const rows = Array.from({ length: neck + 1 }, (_, y) => {
+      return Array.from({ length: image.width }, (_, x) => x)
+        .filter(x => /^(head|hood|face)/.test(view.partAt(x, y) ?? ''))
+    })
+    rows.forEach((xs, y) => xs.slice(1, -1).forEach((x, i, inner) => {
+      const share = (i + 0.5) / inner.length
+      const hair = { front: share < 0.15 || share > 0.85, side: share < 0.3, back: true }[view.name]
+      const eyes = { front: [0.3, 0.65], side: [0.75], back: [] }[view.name] ?? []
+      const isEye = y >= neck - 7 && y <= neck - 6 && eyes.some(at => {
+        return [0, 1].includes(i - Math.floor(at * inner.length))
+      })
+      setPixel(image, x, y, isEye ? EYE : hair === true ? HAIR : FACE)
+    }))
+  }))
+  const { look } = importCharacter(marksOf(painted), painted)
+  const { skin } = look.skin
+  const headOf = (view: ViewName): string[] => skin.views?.[view].parts.head.rows ?? []
+  const keyFor = (rgb: number): string => {
+    return Object.keys(skin.palette).find(key => parseHex(skin.palette[key]) === rgb) ?? assert.fail(`no ${rgb}`)
+  }
+  const [hair, face, eye] = [HAIR, FACE, EYE].map(keyFor)
+  const eyeRow = headOf('frontSide').find(row => row.includes(eye)) ?? ''
+  const plain = [...eyeRow].filter(key => [hair, face, eye].includes(key)).join('')
+  assert.match(plain, new RegExp(`^${hair}+${face}+${eye}+${face}+${eye}+${face}*${hair}*$`))
+  assert.ok(!headOf('backSide').join('').includes(eye), 'an eye shows from behind')
+})
+
+test('a piece of shoulder cut with the head does not turn with it, a scarf does', () => {
+  const { views, lines = [] } = IMPORTED.look.skin.skin
+  const { front, side } = views as Record<string, { parts: Record<string, SkinPart>, joints: Joints2d }>
+  const bones = Object.fromEntries(IMPORTED.look.mannequin.parts.map(({ name, a, b }): [string, [string, string]] => {
+    return [name, [a, b]]
+  }))
+  const [line] = lines
+  const turnedHead = (chin: string): string => {
+    const head = { rows: [...Array(14).fill('.HHHHHHHHHH.'), chin, chin], pivotA: [6, 15] as Point }
+    const torso = { rows: Array(12).fill('SSSSSSSS'), pivotA: [4, 11] as Point, pivotB: [4, 0] as Point }
+    const drawnAs = ({ parts, joints }: typeof front): Drawn => {
+      const guessed = Object.fromEntries(Object.keys(parts).map(name => [name, new Set<string>()]))
+      return { parts: { ...parts, head, torso }, joints, guessed }
+    }
+    const look = { lines, apart: (one: string, other: string) => Number(one !== other) }
+    return turnedView(drawnAs(front), drawnAs(side), { view: 'frontSide', bones, look }).parts.head.rows?.join('') ?? ''
+  }
+  assert.ok(!turnedHead(`SS${line}HHHHHH${line}SS`).includes('S'))
+  assert.ok(turnedHead('SSSHHHHHHSSS').includes('S'))
 })
 
 test('a turned view keeps a beard whole at the front and shows no lines from under other parts', () => {

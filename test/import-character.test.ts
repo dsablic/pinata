@@ -230,21 +230,46 @@ test('arms stay on the body when the shoulders twist', () => {
   }
 })
 
+const isOverBody = (part: string, yaw: number, move: (joint: string, at: Vec3) => Vec3): boolean => {
+  const painting = freshPainting()
+  drawn(IMPORTED, yaw, painting, 160, move)
+  return painting.order.indexOf(part) > painting.order.indexOf('torso')
+}
+
 test('an arm reaching forward is before the body from the front and behind it from the back', () => {
   const { shoulderR } = IMPORTED.look.skin.mannequin.joints
   const reach = (joint: string, at: Vec3): Vec3 => {
     const forward: Record<string, number> = { elbowR: 0.2, wristR: 0.4, handR: 0.45 }
     return forward[joint] === undefined ? at : [shoulderR[0] / 3, shoulderR[1] - 0.15, forward[joint]]
   }
-  const orderAt = (yaw: number): string[] => {
-    const painting = freshPainting()
-    drawn(IMPORTED, yaw, painting, 160, reach)
-    return painting.order
+  assert.ok(isOverBody('forearmR', 0, reach))
+  assert.ok(!isOverBody('forearmR', Math.PI, reach))
+  assert.ok(isOverBody('forearmL', Math.PI, reach))
+})
+
+test('a running arm, elbow back and hand before the chest, is hidden by the body from the back only', () => {
+  const { shoulderR, chest } = IMPORTED.look.skin.mannequin.joints
+  const run = (hand: number) => (joint: string, at: Vec3): Vec3 => {
+    if (joint === 'elbowR') return [shoulderR[0], shoulderR[1] - 0.25, chest[2] - 0.15]
+    if (joint !== 'wristR' && joint !== 'handR') return at
+    return [shoulderR[0] / 2, shoulderR[1] - 0.25, chest[2] + hand]
   }
-  const isOver = (order: string[], part: string): boolean => order.indexOf(part) > order.indexOf('torso')
-  assert.ok(isOver(orderAt(0), 'forearmR'))
-  assert.ok(!isOver(orderAt(Math.PI), 'forearmR'))
-  assert.ok(isOver(orderAt(Math.PI), 'forearmL'))
+  assert.ok(isOverBody('forearmR', 0, run(0.12)))
+  assert.ok(!isOverBody('forearmR', Math.PI, run(0.12)))
+  assert.ok(isOverBody('upperArmR', Math.PI, run(0.12)))
+  assert.ok(isOverBody('forearmR', Math.PI, run(-0.15)))
+})
+
+test('a fist held up before the face is hidden from the back, one drawn back behind the shoulder is not', () => {
+  const { shoulderR, chest } = IMPORTED.look.skin.mannequin.joints
+  const guard = (hand: number) => (joint: string, at: Vec3): Vec3 => {
+    if (joint === 'elbowR') return [shoulderR[0] * 1.2, shoulderR[1] - 0.2, chest[2]]
+    if (joint !== 'wristR' && joint !== 'handR') return at
+    return [shoulderR[0] * 1.2, shoulderR[1] + 0.1, chest[2] + hand]
+  }
+  assert.ok(!isOverBody('forearmR', Math.PI, guard(0.06)))
+  assert.ok(isOverBody('forearmR', 0, guard(0.06)))
+  assert.ok(isOverBody('forearmR', Math.PI, guard(-0.2)))
 })
 
 test('a bent leg is one shape with one closed outline', () => {

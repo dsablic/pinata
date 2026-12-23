@@ -90,6 +90,8 @@ images and marks the joints in pixels of each image:
 - Pixel art of up to 64 art pixels is kept as it is; it may be enlarged, blurred or on a plain background. Anything else
   (an illustration, a render, taller pixel art) is converted to pixel art 48 px tall with up to 16 colours and an
   outline. `"height"` beside `"name"` in the points file sets another height, 16 to 64.
+- Art whose colours match its backdrop (a white costume on white) needs a transparent background: the importer cannot
+  tell a white leg from a gap that shows the backdrop.
 - After a conversion, look at `inputs/comparison.png` (the character at the chosen height, 48 and 64 px) and clean the
   sprites up in `skin.json`. A `lost detail` line names a small feature the height could not carry (an eye, a buckle),
   where it was, and the height that keeps it.

@@ -1,7 +1,7 @@
 import { createImage, getPixel, parseHex, setPixel, TRANSPARENT } from '../image.ts'
 import type { Image } from '../image.ts'
 import type { Mannequin, Part } from '../formats/mannequin.ts'
-import type { Skin, SkinPart } from '../formats/skin.ts'
+import type { Arm, Skin, SkinPart } from '../formats/skin.ts'
 import type { Vec3 } from '../math/vec.ts'
 import { project } from '../raster/camera.ts'
 import type { Camera } from '../raster/camera.ts'
@@ -214,6 +214,20 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
     const at = own + movedOf(arm.root).x - movedOf(arm.body).x
     return Math.max(-breadth, Math.min(breadth, at)) - at
   }
+  const depthFrom = (body: string, joint: string): number => {
+    const [at, from] = [joint, body].map(name => project(o.camera, jointOf(o.mannequin, o.pose, name)).depth)
+    return at - from
+  }
+  const isBehindBody = ({ root, body }: Arm, part: Part, least: number): boolean => {
+    if (part.a === root || choice.view === 'side') return false
+    const middle = artOf(body)[0]
+    const side = Math.sign(artOf(root)[0] - middle)
+    const across = (joint: string): number => side * (artOf(joint)[0] - middle + movedOf(joint).x - movedOf(body).x)
+    const heightOf = (joint: string): number => -artOf(joint)[1] - movedOf(joint).y
+    const drawnIn = side * (artOf(part.b)[0] - middle)
+    const isInside = across(part.b) < Math.min(across(root), drawnIn)
+    return (isInside || heightOf(part.b) > heightOf(root)) && depthFrom(body, part.b) > -least
+  }
   const layerOf = (part: Part, layer: number): number => {
     const arm = o.skin.arms?.find(({ root, carries }) => [root, ...carries].includes(part.a))
     if (arm === undefined) return layer
@@ -221,11 +235,15 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
       return (depths(part.a) + depths(part.b)) / 2 - depths(arm.body)
     }
     const away = depthOf(joint => movedOf(joint).depth)
-    const now = depthOf(joint => project(o.camera, jointOf(o.mannequin, o.pose, joint)).depth)
+    const now = (depthFrom(arm.body, part.a) + depthFrom(arm.body, part.b)) / 2
     const isFar = layer < 0
     const key = `${part.name} crossed`
-    const least = o.lengths?.get(key) === 1 ? CROSSING_BACK : CROSSING
-    const crossed = isFar ? away < -least && now < 0 : away > least && now > 0
+    const wasCrossed = o.lengths?.get(key) === 1
+    const least = wasCrossed ? CROSSING_BACK : CROSSING
+    const crossed = isFar
+      ? away < -least && now < 0
+      : (away > least && now > 0 && depthFrom(arm.body, part.b) > 0) ||
+        isBehindBody(arm, part, wasCrossed ? CROSSING : CROSSING_BACK)
     o.lengths?.set(key, crossed ? 1 : 0)
     if (!crossed) return layer
     return isFar ? layer + ARM_LAYERS : NEAR_ARM_LAYER - ARM_LAYERS

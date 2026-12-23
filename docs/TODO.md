@@ -27,8 +27,10 @@ reliably. In the roadmap's order:
    run normalise`: background, pixel grid, one palette and height over all views). `pinata import` cuts them along
    marked points, fits the rig and lists the hidden areas; two LPC characters move in every behaviour. Illustrations
    and art over 64 px are converted to a chosen height first, and missing views get guides to paint over;
-   three-quarter views are [turned from the drawn ones](plans/2026-12-23-turned-views.md). Next: an image-model
-   character, and legs that stretch in the stride of short-legged sprites; the
+   three-quarter views are [turned from the drawn ones](plans/2026-12-23-turned-views.md). Next: a
+   [wider arm swing](plans/2026-12-24-imported-arm-swing.md), waiting for the owner to choose the amount, and an
+   image-model character. Legs that lengthen in the stride would help only the 31 px sprite: on the LPC characters the
+   feet already spread as far as in the hand animation (24 and 25 px against 25). The
    [ML proposal](proposals/ml-augmentation.md) shapes its inputs (files plus optional providers). The imported LPC
    characters give the same-art pairs (walk, slash, thrust, cast) for the next review.
 2. **Game feel:** a plan to write, gates first. A pose-to-pose layer with named phases (anticipation, strike,

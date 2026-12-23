@@ -2143,11 +2143,14 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 - An arm drawn over the body goes under it once it has moved away from the viewer and lies beyond the chest (a punch
   seen from behind), and one drawn under it comes over in the opposite case. It takes 5 cm to cross and 2 cm to return,
   so an arm near the limit does not flicker.
-- A forearm also goes under the body and head when its hand is not behind the body and either has come inside its own
-  shoulder, further in than the art drew it, or is raised above it (a fist held before the face). A running arm has
-  its elbow behind the back and its hand before the chest: judged by the middle of the forearm it counts as behind the
-  back, and the hand was painted on it. From the front the same hand stays over the chest although the elbow is behind
-  it.
+- A near forearm also goes under the body and head when its hand has come inside its own shoulder or is raised above
+  it, in both cases further than the art drew it, and lies beyond the back. A running arm has its elbow behind the
+  back and its hand before the chest: judged by the middle of the forearm it counts as behind the back, and the hand
+  was painted on it.
+- The back is a plane a quarter of the shoulder breadth behind the chest, the same for every view: from the front a
+  hand is hidden only once it is behind that plane, from behind it is hidden until it is. Which side of it the hand is
+  on is measured level with the ground: the camera looks down, so along its own axis a hanging hand counts as farther
+  than the chest above it. A side view has no such plane, and a far arm is judged by its middle alone.
 - A bent limb is drawn as one shape: where parts of a limb are turned against each other, the outline of one does not
   cover the fill of another, edges opened by turning are closed with the outline colour, and single outline pixels
   left sticking out are removed. Parts that each keep their outline cut dark lines across a short bent leg. Parts at

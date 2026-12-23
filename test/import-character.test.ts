@@ -22,6 +22,7 @@ import { add, sub } from '../src/math/vec.ts'
 import type { Vec3 } from '../src/math/vec.ts'
 import { freshPainting, paintSprite } from '../src/page/sprite.ts'
 import { encodePng } from '../src/png/encode.ts'
+import { project } from '../src/raster/camera.ts'
 import { runImport } from '../src/tool/import.ts'
 import { turnToWorld } from '../src/world/yaw.ts'
 import { damaged, EYE, illustrated, standingViews } from './import-fixtures.ts'
@@ -83,6 +84,7 @@ function bar (image: Image, x0: number, y0: number, width: number, height: numbe
 }
 
 const IMPORTED = importCharacter(marksOf(KNIGHT), KNIGHT)
+const CARDINAL = KNIGHT.filter(({ name }) => ['front', 'side', 'back'].includes(name))
 
 test('a character imported from its five views stands as it was drawn', () => {
   assert.equal(IMPORTED.roundTrip.length, 5)
@@ -230,9 +232,11 @@ test('arms stay on the body when the shoulders twist', () => {
   }
 })
 
-const isOverBody = (part: string, yaw: number, move: (joint: string, at: Vec3) => Vec3): boolean => {
+type Move = (joint: string, at: Vec3) => Vec3
+
+const isOverBody = (part: string, yaw: number, move: Move, imported = IMPORTED): boolean => {
   const painting = freshPainting()
-  drawn(IMPORTED, yaw, painting, 160, move)
+  drawn(imported, yaw, painting, 160, move)
   return painting.order.indexOf(part) > painting.order.indexOf('torso')
 }
 
@@ -270,6 +274,70 @@ test('a fist held up before the face is hidden from the back, one drawn back beh
   assert.ok(!isOverBody('forearmR', Math.PI, guard(0.06)))
   assert.ok(isOverBody('forearmR', 0, guard(0.06)))
   assert.ok(isOverBody('forearmR', Math.PI, guard(-0.2)))
+})
+
+test('a hand moving in over the back goes under it once, and comes out farther out than it went in', () => {
+  const { shoulderR, wristR, chest } = IMPORTED.look.skin.mannequin.joints
+  const painting = freshPainting()
+  const isOver = (tenths: number): boolean => {
+    const x = wristR[0] + tenths / 10 * Math.sign(shoulderR[0]) / camera.pixelsPerUnit
+    const move = (joint: string, at: Vec3): Vec3 => joint === 'wristR' ? [x, at[1], chest[2]] : at
+    drawn(IMPORTED, Math.PI, painting, 160, move)
+    return painting.order.indexOf('forearmR') > painting.order.indexOf('torso')
+  }
+  const outward = Array.from({ length: 81 }, (_, i) => i - 60)
+  const wentIn = [...outward].reverse().map(at => ({ at, over: isOver(at) }))
+  const cameOut = outward.map(at => ({ at, over: isOver(at) }))
+  const switches = (sweep: { over: boolean }[]): number => {
+    return sweep.filter(({ over }, i) => over !== sweep[i - 1]?.over).length
+  }
+  assert.deepEqual([wentIn, cameOut].map(switches), [2, 2])
+  const lastOver = Math.min(...wentIn.filter(({ over }) => over).map(({ at }) => at))
+  const firstOver = Math.min(...cameOut.filter(({ over }) => over).map(({ at }) => at))
+  assert.ok(lastOver < 0 && firstOver >= lastOver + 4, `in at ${lastOver}, out at ${firstOver} tenths of a pixel`)
+})
+
+test('a character drawn with a raised hand is drawn at rest as it was', () => {
+  const { shoulderR } = IMPORTED.look.skin.mannequin.joints
+  const raised = KNIGHT.map((view, i): Standing => {
+    const move = (joint: string, at: Vec3): Vec3 => {
+      const up: Record<string, number> = { elbowR: 0.02, wristR: 0.2, handR: 0.26 }
+      return up[joint] === undefined ? at : [1.3 * shoulderR[0], shoulderR[1] + up[joint], shoulderR[2] + 0.1]
+    }
+    const image = drawn(IMPORTED, i * Math.PI / 4, freshPainting(), 160, move)
+    const box = { ...camera, width: 160, height: 160, baseline: 140 }
+    const points = Object.fromEntries(Object.entries(IMPORTED.look.skin.mannequin.joints).map(([joint, at]) => {
+      const { x, y } = project(box, turnToWorld(move(joint, at), i * Math.PI / 4))
+      return [joint, [Math.round(x), Math.round(y)] as [number, number]]
+    }))
+    return { ...view, image, points }
+  })
+  const { roundTrip } = importCharacter(marksOf(raised), raised)
+  assert.deepEqual(roundTrip.map(({ changed }) => changed), KNIGHT.map(() => 0))
+})
+
+test('a hand hanging low before the body is over it from the front and at three quarters', () => {
+  const { shoulderR, chest, pelvis } = IMPORTED.look.skin.mannequin.joints
+  const low = (joint: string, at: Vec3): Vec3 => {
+    if (joint === 'elbowR') return [shoulderR[0], pelvis[1] + 0.1, chest[2] - 0.05]
+    return joint === 'wristR' || joint === 'handR' ? [shoulderR[0] / 2, pelvis[1] - 0.1, chest[2] + 0.02] : at
+  }
+  assert.ok(isOverBody('forearmR', 0, low))
+  assert.ok(isOverBody('forearmR', Math.PI / 4, low))
+  assert.ok(!isOverBody('forearmR', Math.PI, low))
+})
+
+test('a near arm reaching across the chest is hidden at three quarters from behind, on either side', () => {
+  const { shoulderR, chest } = IMPORTED.look.skin.mannequin.joints
+  const across = (side: number, tag: string) => (joint: string, at: Vec3): Vec3 => {
+    if (joint === `elbow${tag}`) return [side * Math.abs(shoulderR[0]), shoulderR[1] - 0.2, chest[2] + 0.1]
+    return joint === `wrist${tag}` || joint === `hand${tag}` ? [0, shoulderR[1] - 0.2, chest[2] + 0.3] : at
+  }
+  const own = Math.sign(shoulderR[0])
+  for (const imported of [IMPORTED, importCharacter(marksOf(CARDINAL), CARDINAL)]) {
+    assert.ok(!isOverBody('forearmR', 3 * Math.PI / 4, across(own, 'R'), imported))
+    assert.ok(!isOverBody('forearmL', -3 * Math.PI / 4, across(-own, 'L'), imported))
+  }
 })
 
 test('a bent leg is one shape with one closed outline', () => {

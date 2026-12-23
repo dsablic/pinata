@@ -2,6 +2,7 @@ import { createImage, getPixel, parseHex, setPixel, TRANSPARENT } from '../image
 import type { Image } from '../image.ts'
 import type { Mannequin, Part } from '../formats/mannequin.ts'
 import type { Arm, Skin, SkinPart } from '../formats/skin.ts'
+import { length as lengthOf, sub } from '../math/vec.ts'
 import type { Vec3 } from '../math/vec.ts'
 import { project } from '../raster/camera.ts'
 import type { Camera } from '../raster/camera.ts'
@@ -61,6 +62,10 @@ const HYSTERESIS = 0.25
 const LEAST_TURNING_BONE_PX = 1.5
 const CROSSING = 0.05
 const CROSSING_BACK = 0.02
+const BACK_SHARE = 0.25
+const BACK_SLACK = 0.04
+const LEAST_CROSSING_PX = 0.5
+const LEAVING_PX = 1
 export const NEAR_ARM_LAYER = 10
 export const ARM_LAYERS = 40
 const SNAP = 1e-9
@@ -214,19 +219,31 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
     const at = own + movedOf(arm.root).x - movedOf(arm.body).x
     return Math.max(-breadth, Math.min(breadth, at)) - at
   }
-  const depthFrom = (body: string, joint: string): number => {
-    const [at, from] = [joint, body].map(name => project(o.camera, jointOf(o.mannequin, o.pose, name)).depth)
-    return at - from
+  const levelFrom = (body: string, joint: string): number => {
+    const { forward } = o.camera
+    const [at, from] = [joint, body].map(name => jointOf(o.mannequin, o.pose, name))
+    return ((at[0] - from[0]) * forward[0] + (at[2] - from[2]) * forward[2]) / Math.hypot(forward[0], forward[2])
   }
-  const isBehindBody = ({ root, body }: Arm, part: Part, least: number): boolean => {
+  const isBeyondBack = ({ root, body }: Arm, joint: string, slack: number): boolean => {
+    const breadth = lengthOf(sub(o.mannequin.joints[root], o.mannequin.joints[counterpart(root)]))
+    const back = BACK_SHARE * breadth * Math.cos(choice.sector * SECTOR_ANGLE)
+    return levelFrom(body, joint) > back + slack * breadth
+  }
+  const isBehindBody = (arm: Arm, part: Part, wasCrossed: boolean): boolean => {
+    const { root, body } = arm
     if (part.a === root || choice.view === 'side') return false
-    const middle = artOf(body)[0]
-    const side = Math.sign(artOf(root)[0] - middle)
-    const across = (joint: string): number => side * (artOf(joint)[0] - middle + movedOf(joint).x - movedOf(body).x)
-    const heightOf = (joint: string): number => -artOf(joint)[1] - movedOf(joint).y
-    const drawnIn = side * (artOf(part.b)[0] - middle)
-    const isInside = across(part.b) < Math.min(across(root), drawnIn)
-    return (isInside || heightOf(part.b) > heightOf(root)) && depthFrom(body, part.b) > -least
+    const { joints: rest } = o.mannequin
+    const outward = turnToWorld(rest[root], yaw)
+    const inward = turnToWorld(rest[body], yaw)
+    const side = Math.sign(project(o.camera, outward).x - project(o.camera, inward).x)
+    const reachOf = (joint: string): number => side * (artOf(joint)[0] + movedOf(joint).x - movedOf(body).x)
+    const riseOf = (joint: string): number => -artOf(joint)[1] - movedOf(joint).y
+    const drawnRise = artOf(root)[1] - artOf(part.b)[1]
+    const further = wasCrossed ? 0 : LEAST_CROSSING_PX
+    const shoulder = reachOf(root) + (wasCrossed ? LEAVING_PX : 0)
+    const isInside = reachOf(part.b) < Math.min(shoulder, side * artOf(part.b)[0] - further)
+    const isRaised = riseOf(part.b) - riseOf(root) > Math.max(0, drawnRise) + further
+    return (isInside || isRaised) && isBeyondBack(arm, part.b, wasCrossed ? -BACK_SLACK : BACK_SLACK)
   }
   const layerOf = (part: Part, layer: number): number => {
     const arm = o.skin.arms?.find(({ root, carries }) => [root, ...carries].includes(part.a))
@@ -235,15 +252,15 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
       return (depths(part.a) + depths(part.b)) / 2 - depths(arm.body)
     }
     const away = depthOf(joint => movedOf(joint).depth)
-    const now = (depthFrom(arm.body, part.a) + depthFrom(arm.body, part.b)) / 2
+    const now = depthOf(joint => project(o.camera, jointOf(o.mannequin, o.pose, joint)).depth)
     const isFar = layer < 0
     const key = `${part.name} crossed`
     const wasCrossed = o.lengths?.get(key) === 1
     const least = wasCrossed ? CROSSING_BACK : CROSSING
     const crossed = isFar
       ? away < -least && now < 0
-      : (away > least && now > 0 && depthFrom(arm.body, part.b) > 0) ||
-        isBehindBody(arm, part, wasCrossed ? CROSSING : CROSSING_BACK)
+      : (away > least && now > 0 && (part.a === arm.root || isBeyondBack(arm, part.b, 0))) ||
+        isBehindBody(arm, part, wasCrossed)
     o.lengths?.set(key, crossed ? 1 : 0)
     if (!crossed) return layer
     return isFar ? layer + ARM_LAYERS : NEAR_ARM_LAYER - ARM_LAYERS

@@ -2083,36 +2083,40 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 
 - A missing three-quarter view with both its neighbours drawn is turned from them; with one neighbour it stays a copy
   with a banded guide. A copy of the side view reads as a side view, and the bands lose the face the art has.
-- Head and torso are elliptical cylinders, row by row: as broad as the row of the front or back view and as deep as that
-  of the side view. Each column of the turned row takes its pixel from the view that shows that part of the surface.
-  The seam lies 55 degrees round on the head and 80 on the torso.
-- The side view supplies only what is behind its ear, or its cheek and eye stand beside the front view's face as half a
-  second one. Artists put the ear anywhere from the middle to far back, so the place in the side view is the one whose
-  colours, over all rows, are nearest to the front view's at the seam. From behind, the side view adds half its depth
-  from there, which shows the ear and cheek but no eye.
-- The head turns two thirds as far as the body. Turned as far, the far eye of a wide face is pressed into the outline;
-  drawn three-quarter faces keep both eyes.
+- The torso is an elliptical cylinder, row by row: as broad as the row of the front or back view and as deep as that
+  of the side view. Each column of the turned row takes its pixel from the view that shows that part of the surface,
+  with the seam 80 degrees round. The side view starts where its colours, over all rows, are nearest to the front or
+  back view's at the seam.
+- The head is the drawn front or back moved over in one piece by 30% of half its width, inside its own outline: the
+  far side loses that many columns, the near side gains them. Turned as a cylinder, each row of a face 20 px wide lost
+  and doubled other columns than the row above, which tore the eyes and the beard. A small shift keeps both eyes.
+- The columns gained in front are what the side view has behind its ear. Artists put the ear anywhere from the middle
+  to far back, so it is found by its colours, as the torso's start is. Those gained behind mirror the edge of the back
+  view: the side view is often shaded differently, which showed as a line down the hair.
+- Down to its widest row the head keeps the drawn outline, or the crown leans. Below it, and wherever the side view's
+  head has ended, the jaw moves with the face. Rows above that are split (horns, ears) stay as drawn, and a run of
+  outline colour longer than an outline is hair.
 - At the neck the cut can give the head scraps of a shoulder. Colours the torso or upper arms have and the head above
   does not are trimmed from the ends of those rows, only up to a drawn line, since a scarf has none, and only if less
   than 60% of the row goes, since what is left of a neck between shoulders is a stick.
 - Rows of the two views are matched by their height over the ground, not from the neck, which the views may mark at
   different heights.
-- The side view's head counts only down to the neck: the cut can leave a strip of cape or robe on it, which turned with
-  the head as streaks. What the front or back view shows below that (a beard, long hair) hangs at the front of the face
-  or the back of the head, narrowed by the turn.
-- The torso's row widths are smoothed over two rows either way, since cutting the arms away leaves notches. The head's
-  are not: smoothing squared off its top.
-- Limbs are the front or back view's pixels slanted to the turned joints, and feet are the side view's, whose toes point
-  where the character faces. A held item keeps the direction it has in the front or back view.
+- The side view's head counts only down to the neck: the cut can leave a strip of cape or robe on it, which turned
+  with the head as streaks. What the front or back view shows below that (a beard, long hair) moves with the face.
+- The torso's row widths are smoothed over two rows either way, since cutting the arms away leaves notches.
+- Limbs are the front or back view's pixels slanted to the turned joints, and feet are its feet as drawn. The side
+  view's far foot is partly hidden, so its guessed pixels frayed the toes, and slanted feet became spikes. Only a foot
+  the front or back view hides comes from the side view. A held item keeps the direction it has in the front or back
+  view.
 - Joints are turned from where the two drawings show them, since the fitted rig's perspective is not the art's.
 - Outline pixels the importer guessed under other parts take the colour beside them before turning, or they show as
   cracks where parts have moved. The finished figure then gets one closed outline, from its parts together. Edges that
-  another part covers at rest get the outline too, and where a lower part only touches the one over it, a line one pixel
-  wide is put underneath, so a limb that lifts away leaves a closed edge. Neither shows at rest.
+  another part covers at rest get the outline too, and where a lower part only touches the one over it, a line one
+  pixel wide is put underneath, so a limb that lifts away leaves a closed edge. Neither shows at rest.
 - Gaps of up to 2% of the figure that open between parts are filled with the outline colour, each into the part it
   borders most: they read as shadow, where the colour of a pale leg read as a patch. Filled into the torso, a gap
-  between the legs hung there as a strand when they parted. Larger gaps stay open: at 64 px the space between an arm and
-  the body can close into one.
+  between the legs hung there as a strand when they parted. Larger gaps stay open: at 64 px the space between an arm
+  and the body can close into one.
 - A turned view must not make an import fail. If the package would not load (a slanted sprite over 64 px) or its
   unpainted guides would not import again, fewer views are turned, down to none, and the rest are copies.
 - The turned view is also its own guide, cropped with a margin, so painting starts from it.

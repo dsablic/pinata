@@ -741,7 +741,7 @@ test('a turned view shows what each drawn view has on the side turned to the vie
     const { chest: [x, y], headTop: [top, up] } = view.points
     if (view.name === 'front') bar(image, x - 1, y + 5, 3, 3, CHEST)
     if (view.name === 'side') bar(image, top + 1, up + 8, 3, 3, CHEEK)
-    if (view.name === 'side') bar(image, top - 5, up + 8, 3, 3, NAPE)
+    if (view.name === 'side') bar(image, top - 6, up + 8, 7, 3, NAPE)
   }))
   const imported = importCharacter(marksOf(painted), painted)
   const [front, back] = THREE_QUARTER.map(view => resting(imported, view))
@@ -749,7 +749,7 @@ test('a turned view shows what each drawn view has on the side turned to the vie
   assert.ok(middle(placesOf(front, CHEST)) > middle(placesOf(resting(imported, 'front'), CHEST)) + 1)
   assert.equal(placesOf(front, CHEEK).length, 0)
   assert.ok(placesOf(front, NAPE).length > 0)
-  assert.ok(placesOf(back, CHEEK).length > 0)
+  assert.equal(placesOf(back, CHEEK).length, 0)
   assert.equal(placesOf(back, CHEST).length, 0)
 })
 
@@ -773,7 +773,11 @@ for (const name of ['rogue', 'knight']) {
         assert.ok(Math.abs(middle - x) <= 2, `${view} ${limb} ends beside its joint`)
       }
       assert.ok(joints.toeL[0] > joints.ankleL[0] && joints.toeR[0] > joints.ankleR[0], `${view} toes`)
-      assert.equal(parts.footR.rows?.[0].length, skinned.side.parts.footR.rows?.[0].length)
+      const flat = skinned[view === 'frontSide' ? 'front' : 'back'].parts
+      for (const foot of ['footL', 'footR'].filter(name => flat[name].hidden !== true)) {
+        const inkOf = ({ rows = [] }: SkinPart): number => [...rows.join('')].filter(key => key !== '.').length
+        assert.ok(Math.abs(inkOf(parts[foot]) - inkOf(flat[foot])) <= 0.2 * inkOf(flat[foot]), `${view} ${foot}`)
+      }
     }
   })
 }
@@ -827,25 +831,86 @@ test('a turned head has one face with both eyes, and its ear where the side view
   assert.ok(!headOf('backSide').join('').includes(eye), 'an eye shows from behind')
 })
 
-test('a piece of shoulder cut with the head does not turn with it, a scarf does', () => {
+test('a turned head is the drawn one moved in one piece, not squeezed row by row', () => {
+  for (const name of ['knight', 'dwarf', 'rogue', 'wizard']) {
+    const views = cardinal(standingViews(name))
+    const parts = importCharacter(marksOf(views), views).look.skin.skin.views as Record<string, {
+      parts: Record<string, SkinPart>
+    }>
+    for (const [view, flat] of [['frontSide', 'front'], ['backSide', 'back']]) {
+      const [made, drawn] = [view, flat].map(one => {
+        const { rows = [], pivotA: [left, top] = [0, 0] } = parts[one].parts.head
+        return (x: number, y: number): string => rows[y + top]?.[x + left] ?? '.'
+      })
+      const inner = Array.from({ length: 12 }, (_, i) => -12 + i).flatMap(y => [-2, -1, 0, 1, 2].map(x => [x, y]))
+      const sameAt = (by: number): number => inner.filter(([x, y]) => made(x + by, y) === drawn(x, y)).length
+      const best = Math.max(...Array.from({ length: 13 }, (_, i) => sameAt(i - 6)))
+      assert.ok(best >= 0.9 * inner.length, `${name} ${view}: ${best} of ${inner.length}`)
+    }
+  }
+})
+
+type Heads = { flat: string[], side: string[], view?: ViewName, ahead?: number }
+
+function headTurned ({ flat, side, view = 'frontSide', ahead = 0 }: Heads): { rows: string[], left: number } {
   const { views, lines = [] } = IMPORTED.look.skin.skin
-  const { front, side } = views as Record<string, { parts: Record<string, SkinPart>, joints: Joints2d }>
   const bones = Object.fromEntries(IMPORTED.look.mannequin.parts.map(({ name, a, b }): [string, [string, string]] => {
     return [name, [a, b]]
   }))
-  const [line] = lines
-  const turnedHead = (chin: string): string => {
-    const head = { rows: [...Array(14).fill('.HHHHHHHHHH.'), chin, chin], pivotA: [6, 15] as Point }
+  const drawnAs = (name: string, rows: string[], ahead: number): Drawn => {
+    const { parts, joints } = (views as Record<string, { parts: Record<string, SkinPart>, joints: Joints2d }>)[name]
+    const head = { rows: rows.map(row => row.replaceAll('_', lines[0])), pivotA: [6 - ahead, rows.length - 1] as Point }
     const torso = { rows: Array(12).fill('SSSSSSSS'), pivotA: [4, 11] as Point, pivotB: [4, 0] as Point }
-    const drawnAs = ({ parts, joints }: typeof front): Drawn => {
-      const guessed = Object.fromEntries(Object.keys(parts).map(name => [name, new Set<string>()]))
-      return { parts: { ...parts, head, torso }, joints, guessed }
-    }
-    const look = { lines, apart: (one: string, other: string) => Number(one !== other) }
-    return turnedView(drawnAs(front), drawnAs(side), { view: 'frontSide', bones, look }).parts.head.rows?.join('') ?? ''
+    const guessed = Object.fromEntries(Object.keys(parts).map(name => [name, new Set<string>()]))
+    return { parts: { ...parts, head, torso }, joints, guessed }
   }
-  assert.ok(!turnedHead(`SS${line}HHHHHH${line}SS`).includes('S'))
-  assert.ok(turnedHead('SSSHHHHHHSSS').includes('S'))
+  const look = { lines, apart: (one: string, other: string) => Number(one !== other) }
+  const drawn = [drawnAs(view === 'frontSide' ? 'front' : 'back', flat, 0), drawnAs('side', side, ahead)] as const
+  const { rows = [], pivotA: [left] = [0] } = turnedView(...drawn, { view, bones, look }).parts.head
+  return { rows: rows.map(row => row.replaceAll(lines[0], '_')), left }
+}
+
+const DOME = ['...______...', '.._HHHHHH_..', '._HHHHHHHH_.']
+const EARED = {
+  front: [...DOME, ...Array(3).fill('_EFFYFFYFFE_'), '._FFFFFFFF_.'],
+  side: [...DOME, ...Array(3).fill('_BBBEFFFFYF_'), '._BBBFFFFF_.'],
+  back: [...DOME, ...Array(3).fill('_EHHHHHHHHE_'), '.__________.']
+}
+
+test('a turned head keeps its crown, moves its face and gains what is behind the ear', () => {
+  const { rows, left } = headTurned({ flat: EARED.front, side: EARED.side })
+  const outline = (row: string): string => row.replace(/[^.]/g, '#')
+  assert.deepEqual(rows.slice(0, 3).map(outline), DOME.map(outline))
+  assert.equal(rows[3], 'BBBEFFYFFYFF')
+  const ahead = headTurned({ flat: EARED.front, side: EARED.side, ahead: 4 })
+  assert.deepEqual([left, ahead.left], [6, 3])
+})
+
+test('a head turned from behind continues the back drawing, not the side one', () => {
+  const { rows } = headTurned({ flat: EARED.back, side: EARED.side, view: 'backSide' })
+  assert.equal(rows[3].replaceAll('.', ''), 'HHHHHHHHEHHH')
+})
+
+test('a turned head keeps horns apart, hair in the outline colour and a chin below the side head', () => {
+  const horns = ['_W_......_W_', '_W_......_W_']
+  const horned = headTurned({ flat: [...horns, ...EARED.front], side: [...horns, ...EARED.side] })
+  assert.deepEqual(horned.rows.slice(0, 2), horns)
+  const streaked = [...DOME, ...Array(3).fill('____W_______'), '.__________.']
+  const dark = headTurned({ flat: streaked, side: streaked, view: 'backSide' }).rows[3]
+  assert.equal(dark.replace(/[_.]/g, ''), 'W')
+  const face = [...DOME, ...Array(3).fill('._FFFRRFFF_.')]
+  const chin = [...face, ...Array(2).fill('_FFFFRRFFFF_')]
+  const long = headTurned({ flat: chin, side: [...face, ...Array(2).fill('............')] }).rows
+  assert.equal(new Set(long.slice(3).map(row => row.indexOf('R'))).size, 1)
+})
+
+test('a piece of shoulder cut with the head does not turn with it, a scarf does', () => {
+  const turned = (chin: string): string => {
+    const head = [...Array(14).fill('.HHHHHHHHHH.'), chin, chin]
+    return headTurned({ flat: head, side: head }).rows.join('')
+  }
+  assert.ok(!turned('SS_HHHHHH_SS').includes('S'))
+  assert.ok(turned('SSSHHHHHHSSS').includes('S'))
 })
 
 test('a turned view keeps a beard whole at the front and shows no lines from under other parts', () => {

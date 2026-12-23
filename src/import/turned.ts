@@ -18,19 +18,16 @@ type Rows = Map<number, Row>
 type Span = { middle: number, half: number }
 
 const EIGHTH = Math.PI / 4
-type Shape = { seam: number, turn: number, smooth: number, below: number }
-
-const SHAPES: Record<string, Shape> = {
-  head: { seam: 55 * Math.PI / 180, turn: 2 / 3, smooth: 0, below: 1 },
-  torso: { seam: 80 * Math.PI / 180, turn: 1, smooth: 2, below: Infinity }
-}
+const SEAM = 80 * Math.PI / 180
+const SMOOTH = 2
 const EARS = Array.from({ length: 17 }, (_, i) => (i - 14) / 20)
+const HANGING = 0.5
+const HEAD_TURN = 0.3
 const CHEEK = 0.5
 const JAW = 0.2
 const MOST_SCRAP = 0.6
 const CLOTHED = ['torso', 'upperArmL', 'upperArmR']
 const EDGE_REACH = 3
-const HANGING = 0.5
 const MOST_GAP_SHARE = 0.02
 const LIMBS = [['shoulder', 'elbow', 'wrist', 'hand'], ['hip', 'knee', 'ankle', 'toe']]
 const SOURCES: Partial<Record<ViewName, Turned>> = {
@@ -95,21 +92,21 @@ function colourAt (row: Row, { middle, half }: Span, across: number, lines: stri
 }
 
 type Source = { row: Row, span: Span }
-type Turn = { seam: number, turn: number, ear: number, isFront: boolean, lines: string[] }
+type Turn = { ear: number, isFront: boolean, lines: string[] }
 export type Look = { isFront: boolean, lines: string[], apart: (one: string, other: string) => number }
 
-function turnedRow (flat: Source, side: Source, { seam, turn, ear, isFront, lines }: Turn): Row {
+function turnedRow (flat: Source, side: Source, { ear, isFront, lines }: Turn): Row {
   const [broad, deep] = [flat.span, side.span]
   const half = Math.hypot(broad.half, deep.half) * Math.SQRT1_2
   const middle = (broad.middle + deep.middle) * Math.SQRT1_2
-  const lean = turn * Math.atan2(deep.half, broad.half)
+  const lean = Math.atan2(deep.half, broad.half)
   const way = isFront ? 1 : -1
   const [from, to] = [Math.round(middle - half), Math.round(middle + half)]
   return new Map(Array.from({ length: Math.max(1, to - from) }, (_, i): [number, string] => {
     const across = Math.max(-1, Math.min(1, (from + i + 0.5 - middle) / half))
     const around = Math.asin(way * across) - lean
-    if (around >= -seam) return [from + i, colourAt(flat.row, broad, way * Math.sin(around), lines)]
-    const past = Math.min(1, (-seam - around) / (Math.PI / 2 + lean - seam))
+    if (around >= -SEAM) return [from + i, colourAt(flat.row, broad, way * Math.sin(around), lines)]
+    const past = Math.min(1, (-SEAM - around) / (Math.PI / 2 + lean - SEAM))
     const beside = isFront ? ear - past * (1 + ear) : ear + past * CHEEK
     return [from + i, colourAt(side.row, deep, beside, lines)]
   }))
@@ -160,15 +157,71 @@ function narrowed (row: Row, depth = 0): Row {
   }).filter(([, key]) => key !== ''))
 }
 
-function wholePart (name: string, broad: Rows, deep: Rows, look: Look): Rows {
-  const { seam, turn, smooth } = SHAPES[name]
-  const [across, along] = [broad, deep].map(rows => smoothSpans(rows, smooth))
+function columnsOf (rows: Rows): Span {
+  const spans = [...smoothSpans(rows, 0).values()]
+  const [from, to] = [-1, 1].map(way => medianOf(spans.map(({ middle, half }) => middle + way * half)))
+  return { middle: (from + to) / 2, half: (to - from) / 2 }
+}
+
+function turnedHead (broad: Rows, deep: Rows, { isFront, lines, apart }: Look): Rows {
+  const way = isFront ? 1 : -1
+  const [across, along] = [broad, deep].map(columnsOf)
+  const over = Math.max(1, Math.round(HEAD_TURN * across.half))
+  const centre = Math.round((across.middle + along.middle) * Math.SQRT1_2 - across.middle)
+  const ends = new Map([...broad].map(([y, row]) => {
+    const { middle, half } = spanOf(row)
+    return [y, [way * (middle - way * half - (1 - way) / 2), way * (middle + way * half - (1 + way) / 2)]]
+  }))
+  const breadthAt = (y: number): number => {
+    const [near, far] = ends.get(y) ?? [0, -1]
+    return far - near + 1
+  }
+  const isSplit = (y: number): boolean => (broad.get(y) as Row).size < breadthAt(y)
+  const solid = [...broad.keys()].filter(y => !isSplit(y))
+  const widest = (solid.length > 0 ? solid : [...broad.keys()])
+    .reduce((best, y) => breadthAt(y) > breadthAt(best) ? y : best)
+  const horns = Math.max(-Infinity, ...[...broad.keys()].filter(y => y < widest && isSplit(y)))
+  let hairline = widest
+  while (breadthAt(hairline + 1) === breadthAt(widest)) hairline++
+  const plain = new Map([...broad].map(([y, row]): [number, [number, string][]] => {
+    const cells = [...row].sort(([a], [b]) => way * (a - b))
+    const start = cells.findIndex(([, key]) => !lines.includes(key))
+    return [y, start < 0 ? cells : cells.slice(start > EDGE_REACH && y <= hairline ? 1 : start)]
+  }))
+  const mismatch = (ear: number): number => [...plain].reduce((sum, [y, [[, key]]]) => {
+    const beside = deep.get(y)?.get(ear)
+    return sum + (beside === undefined ? 0 : apart(key, beside))
+  }, 0)
+  const ears = [...new Set(EARS.map(at => Math.floor(along.middle + at * along.half)))]
+  const ear = ears.reduce((best, one) => mismatch(one) < mismatch(best) ? one : best)
+  const lowest = Math.max(...deep.keys())
+  return new Map([...plain].map(([y, cells]): [number, Row] => {
+    const [near, far] = ends.get(y) as [number, number]
+    const isCrown = y <= widest
+    if (y <= horns) return [y, new Map([...broad.get(y) as Row].map(([x, key]) => [x + centre, key]))]
+    if (y > lowest) return [y, new Map([...broad.get(y) as Row].map(([x, key]) => [x + way * over + centre, key]))]
+    const drawn = new Map(cells)
+    const last = isCrown ? far : Math.min(far + over, (ends.get(widest) as number[])[1])
+    const start = way * cells[0][0]
+    return [y, new Map(Array.from({ length: last - near + 1 }, (_, i) => near + i).flatMap((x): [number, string][] => {
+      const at = x - over
+      const edge = cells[0][1]
+      const mirrored = drawn.get(way * (2 * start - at)) ?? edge
+      const behindEar = deep.get(y)?.get(ear + way * (at - start)) ?? (isCrown ? edge : undefined)
+      const key = at >= start ? drawn.get(way * at) ?? edge : isFront ? behindEar : mirrored
+      return key === undefined ? [] : [[way * x + centre, key]]
+    }))]
+  }))
+}
+
+function turnedTorso (broad: Rows, deep: Rows, look: Look): Rows {
+  const [across, along] = [broad, deep].map(rows => smoothSpans(rows, SMOOTH))
   const [bottom, lowest] = [broad, deep].map(rows => Math.max(...rows.keys()))
   const both = [...broad.keys()].filter(y => deep.has(y))
   const at = (rows: Rows, spans: Map<number, Span>, y: number, across: number): string => {
     return colourAt(rows.get(y) as Row, spans.get(y) as Span, across, look.lines)
   }
-  const edge = (look.isFront ? -1 : 1) * Math.sin(seam)
+  const edge = (look.isFront ? -1 : 1) * Math.sin(SEAM)
   const mismatch = (ear: number): number => both.reduce((sum, y) => {
     return sum + look.apart(at(broad, across, y, edge), at(deep, along, y, ear))
   }, 0)
@@ -182,8 +235,15 @@ function wholePart (name: string, broad: Rows, deep: Rows, look: Look): Rows {
     }
     if (front === undefined || beside === undefined) return [y, narrowed((front ?? beside) as Row)]
     const [flatSpan, sideSpan] = [across, along].map(spans => spans.get(y) as Span)
-    return [y, turnedRow({ row: front, span: flatSpan }, { row: beside, span: sideSpan }, { seam, turn, ear, ...look })]
+    return [y, turnedRow({ row: front, span: flatSpan }, { row: beside, span: sideSpan }, { ear, ...look })]
   }))
+}
+
+type Whole = { turned: (broad: Rows, deep: Rows, look: Look) => Rows, below: number }
+
+const WHOLE: Record<string, Whole> = {
+  head: { turned: turnedHead, below: 1 },
+  torso: { turned: turnedTorso, below: Infinity }
 }
 
 function slanted (rows: Rows, drawn: Point, end: Point): Rows {
@@ -230,19 +290,20 @@ export function turnedView (front: Drawn, beside: Drawn, { view, bones, look }: 
   const isShown = (part: SkinPart): boolean => part.hidden !== true
   const parts = Object.entries(flat.parts).map(([name, part]): [string, SkinPart] => {
     const other = side.parts[name]
-    if (!isShown(part) || (name.startsWith('foot') && isShown(other))) return [name, other]
+    if (!isShown(part)) return [name, other]
     const own = withoutGuessedLines(part, flat.guessed[name], lines)
     const [a, b] = bones[name]
-    if (SHAPES[name] === undefined) {
+    if (WHOLE[name] === undefined) {
       const end = endOf(joints, a, b)
-      return [name, spriteOf(slanted(own, endOf(flat.joints, a, b), end), end)]
+      const isFoot = name.startsWith('foot')
+      return [name, spriteOf(isFoot ? own : slanted(own, endOf(flat.joints, a, b), end), end)]
     }
     const end = part.pivotB === undefined ? undefined : endOf(joints, a, b)
     if (!isShown(other)) return [name, spriteOf(own, end)]
     const lower = side.joints[a][1] - flat.joints[a][1]
     const besideRows = [...withoutGuessedLines(other, side.guessed[name], lines)]
-    const deep = new Map(besideRows.filter(([y]) => y <= SHAPES[name].below).map(([y, row]) => [y + lower, row]))
-    return [name, spriteOf(wholePart(name, own, deep, { ...look, isFront: view === 'frontSide' }), end)]
+    const deep = new Map(besideRows.filter(([y]) => y <= WHOLE[name].below).map(([y, row]) => [y + lower, row]))
+    return [name, spriteOf(WHOLE[name].turned(own, deep, { ...look, isFront: view === 'frontSide' }), end)]
   })
   return { parts: Object.fromEntries(parts), joints }
 }

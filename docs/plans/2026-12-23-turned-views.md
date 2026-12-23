@@ -10,10 +10,11 @@ plan builds those views from both neighbours. It is part of batch B of
 
 - **When.** `frontSide` is turned from the front and the side, `backSide` from the back and the side. With only one
   neighbour drawn, the copy and the guide stay as they are.
-- **Head and torso** are elliptical cylinders, row by row: as broad as the flat view's row and as deep as the side
-  view's. Turned 45 degrees, each column takes its pixel from the view that shows that part of the surface. In
-  `frontSide` the side view supplies only what lies behind the ear, or its eye appears beside the front view's two.
-- **Limbs** are the flat view's own pixels, moved to the turned joints; feet are the side view's.
+- **Head** is the flat view's, moved over in one piece inside its outline. In `frontSide` the side view supplies what
+  lies behind the ear; in `backSide` the edge of the back view is mirrored.
+- **Torso** is an elliptical cylinder, row by row: as broad as the flat view's row and as deep as the side view's.
+  Turned 45 degrees, each column takes its pixel from the view that shows that part of the surface.
+- **Limbs** are the flat view's own pixels, moved to the turned joints; feet are the flat view's too, as drawn.
 - **Joints** are turned from where the two drawings show them, not from the rig, so parts meet as the art has them.
 - **Outline.** Edge lines of the source are not carried inside the shape, and the new shape gets its own closed edge.
 - **Use.** The turned view is the skin's view and also the guide, to be painted over where it needs it. The import says
@@ -37,7 +38,7 @@ The owner judges the look on the viewing page. Independent review after the batc
 | Gate | Result |
 |---|---|
 | Three-quarter check | met: no findings on the two LPC characters, the 31 px sprite and the model sheet |
-| Closer to drawn art | **missed**: lower on average in each view, but the knight's `backSide` is higher by 5.2 points |
+| Closer to drawn art | **missed**: lower on average in each view, but the knight's `backSide` is higher by 4.4 points |
 | Holds together | met at 48 px and on the four imported characters; **missed** at 64 px on two examples |
 | Round trip | met: 0.0% in every drawn view |
 | Existing outputs | met: byte-identical; imports with one neighbour or drawn three-quarter views unchanged |
@@ -47,14 +48,19 @@ Pixels that differ from the drawn three-quarter views, turned view against side 
 
 | Character | `frontSide` | `backSide` |
 |---|---|---|
-| knight | 72.5 against 77.0 | 76.8 against 71.6 |
-| dwarf | 72.3 against 79.3 | 64.4 against 84.6 |
-| rogue | 62.3 against 76.3 | 63.5 against 76.9 |
-| wizard | 55.1 against 54.0 | 57.9 against 56.7 |
+| knight | 75.1 against 77.0 | 76.0 against 71.6 |
+| dwarf | 71.6 against 79.3 | 62.7 against 84.6 |
+| rogue | 61.8 against 76.3 | 60.3 against 76.9 |
+| wizard | 55.1 against 54.0 | 54.1 against 56.7 |
 
+- Pixels that differ do not show whether a face is whole: heads squeezed row by row scored about the same, and the owner
+  saw torn eyes. A test holds the middle of the turned head to the drawn one.
 - The wizard's drawn three-quarter views are nearly its side view, so the copy scores well. The knight's turned cape is
   narrower than the drawn one, and its sword keeps the direction of the back view.
 - At 64 px the rogue's `frontSide` has a hole of 46 px and the dwarf's `backSide` one of 28 px, where the space between
   arm and body closes. They are left open.
 - In motion no frame of a walk or attack has loose pieces on the four characters measured. On average 1 to 4% of the
   turned views' edge is without outline then, more than the 0 to 3% of side copies.
+- Known limits of the turned head: an eye drawn one pixel from the outline is cut to one pixel; on a head much wider
+  than usual the ear can be found too far back, which leaves a ledge behind the crown; at 32 px a scrap of shoulder can
+  leave a spike of 2 to 3 px at the neck.

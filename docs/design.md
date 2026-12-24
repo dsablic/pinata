@@ -2230,9 +2230,11 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 - The forearm that holds an item is cut from the elbow to the hand, not to the wrist. Without it the fist went to the
   item and the thigh, and the sword hung 3 px off the arm.
 - An item is laid over a body cut without it (`over`). A pixel is the item's if the cut with the item gives it to the
-  item and it lies beside the item's line, or the item reaches it at no more than 1.2 times the body's cost. In one
-  cut alone the item was a wall: a staff a pixel beside the middle of the body left the torso 6 of its pixels.
-  Starting the torso beside the item helped only where the lines ran together.
+  item and it lies within 0.36 of the item's width of its line, or the item reaches it at no more than 1.2 times the
+  body's cost. In one cut alone the item was a wall: a staff a pixel beside the middle of the body left the torso 6 of
+  its pixels. Starting the torso beside the item helped only where the lines ran together.
+- A pixel no bone reaches through the art stays with the part nearest to it, the item included, so a flame drawn apart
+  from a staff's tip moves with the staff.
 - The body pieces an item cuts off stay with the body, but for crumbs of a few pixels, which are the item's outline
   and would float beside it.
 - The guide of a missing view shows the item as drawn, at the hand, with its ends where they were marked.

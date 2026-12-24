@@ -169,6 +169,7 @@ export function guideOf (view: ViewName, { joints, widths, source, outline }: Gu
     const bone = bones.find(own => own.name === name) as Bone
     const from = besideShown(name, shown)
     const [pixels, [cx, cy]] = [shown[from], bone.a]
+    if (isItem(name) && from !== name) return new Map()
     if (isItem(name)) return new Map(pixels.map(({ at: [x, y], rgb }) => [keyOf(cx + flip * x, cy + y), rgb]))
     if (kept(name)) return new Map(pixels.map(({ at: [x, y], rgb }) => [keyOf(cx - x, cy + y), rgb]))
     if (name === 'torso' && from === name) return wholeShape(pixels, bone.a, stretch, outline)

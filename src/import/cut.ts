@@ -249,7 +249,10 @@ function laidOver (image: Image, bones: Bone[]): Int16Array {
     return isBeside(at) || alone.cost[at] <= OVER_REACH * body.cost[at]
   }
   const over = new Set(reachedFrom(seeds, image.width, isOver))
-  const laid = owner.map((index, at) => over.has(at) || index < 0 ? index : bones.indexOf(under[body.owner[at]]))
+  const laid = owner.map((index, at) => {
+    const isKept = over.has(at) || index < 0 || body.cost[at] === Infinity
+    return isKept ? index : bones.indexOf(under[body.owner[at]])
+  })
   const isCrumb = (piece: number[]): boolean => {
     return piece.every(at => bones[owner[at]].over === true && piece.length <= bones[owner[at]].width)
   }

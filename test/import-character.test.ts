@@ -1509,6 +1509,19 @@ test('a staff on or beside the middle of the body leaves the torso and the head 
   }
 })
 
+test('a piece drawn apart from the item, near its tip, goes with it', () => {
+  const FLAME = 0xff8000
+  const lit = HOLDING.knight.map(view => view.name !== 'front' ? view : edited(view, image => {
+    const [x, y] = view.points.itemTipR
+    bar(image, x - 8, y - 2, 4, 5, FLAME)
+  }))
+  const { palette, views } = importCharacter(marksOf(lit), lit).look.skin.skin
+  const flameIn = (part: string): number => {
+    return [...(views!.front.parts[part].rows ?? []).join('')].filter(key => palette[key] === '#ff8000').length
+  }
+  assert.equal(flameIn('itemR'), 20)
+})
+
 test('items in both hands keep their own pixels', () => {
   const DAGGER = 0xff00ff
   const both = HOLDING.knight.map(view => {

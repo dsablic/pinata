@@ -58,7 +58,10 @@ imported from their front, side and back views.
 | Existing outputs | met on nine imported characters, byte-identical |
 
 - The dwarf's walk gains least (8 for, 3 against, 7 cannot tell): its axe was already cut into the arm that holds it.
-- A staff drawn before the body can still take part of it. With one at 36 places over the knight and the dwarf, the
-  torso or the head lost more than 40 px in 6 cases, at most 129, where a staff runs down through a cape or a pack.
+- Open: a staff that crosses the body in the side view still takes part of it. With staffs one and two pixels wide, up
+  to 4 px either side of the middle of the knight and the dwarf, the torso or the head loses more than 40 px in 13 of
+  36 cases at 48 px (at most 118) and in 16 of 36 at 31 px (at most 84), against the same art unmarked. The round trip
+  does not show it. Taking only colours found on the item's line halves this and costs the knight's sword its shaded
+  edge (73% of it found, not 88%).
 - The item stays within 25° of its drawn angle in idles, walks and runs. A fixed wrist turn, tried first, was right in
   the walk and 86° off in the run.

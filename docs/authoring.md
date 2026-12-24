@@ -126,7 +126,9 @@ images and marks the joints in pixels of each image:
 - A sword, axe or staff becomes a part of its own when its far end is marked: `itemTipR` or `itemTipL`, by the hand
   that holds it, in every view that shows it. Mark `itemEndR` or `itemEndL` too when it reaches past the hand on the
   other side, as a haft does. Without them it is cut into the arm, the legs or whatever it crosses, and moves with
-  that. A marked tip counts as carrying, whatever `carrying` says.
+  that. A marked tip counts as carrying, whatever `carrying` says. A staff or spear drawn across the body in the side
+  view can take some of the torso or the head with it: look at the side view in motion, and draw it beside the body if
+  you can.
 - A second import writes a new package: changes made by hand to `rig.json`, `mannequin.json`, `retarget.json` or
   `skin.json` of the first are not carried over.
 - The skin is `"asDrawn": true`: each sprite is kept as it stands in its view, with pivots at its two joints, up to 32

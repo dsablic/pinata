@@ -121,7 +121,7 @@ export function fillHidden (
   }
   const seen = (name: string): number => owned.get(name)?.size ?? 0
   return bones.map(bone => {
-    const other = bones.find(({ name }) => name === counterpart(bone.name))
+    const other = isItem(bone.name) ? undefined : bones.find(({ name }) => name === counterpart(bone.name))
     const isLittleSeen = other !== undefined && seen(bone.name) < LEAST_SEEN_SHARE * seen(other.name)
     return fill(bone, isLittleSeen ? other : undefined)
   })

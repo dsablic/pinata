@@ -17,8 +17,8 @@ on the picture should be enough.
 - **Carried.** The tip and the end move rigidly with the arm (`carried` in `rig.json`), so the item keeps its length.
 - **Behind and in front.** The item lies under the forearm and the fist that holds it, and with that arm behind or
   before the body.
-- **Steady.** The arm that holds it moves at about a third of the capture, and its wrist is rolled 25° so the item
-  hangs as drawn.
+- **Steady.** The shoulder and elbow that hold it move at about a third of the capture in walks, runs and turns, and
+  the wrist is held near its drawn turn in everything but attacks (`steady`).
 - **Built three-quarter views.** The item is the side view's where that shows it longer than the flat view does.
 - **Without the points** nothing changes.
 
@@ -39,3 +39,22 @@ on the picture should be enough.
 - **A. Cut and package:** the points, the one-sided fit, the cut, the carried joints. The first three gates.
 - **B. Drawing:** built three-quarter views, copied views, the grip gate. Review.
 - **C. Judged:** the panel, the guide. Review.
+
+## Results
+
+All three batches are built. The characters are the example knight with its sword and the example dwarf with its axe,
+imported from their front, side and back views.
+
+| Gate | Result |
+|---|---|
+| The cut | front and back met: knight 90% of the item and 1.1% of the body, 100% and 2.3%; dwarf 95% and 1.1%, 100% and 3.6%. Side **missed**: knight 88% and 2.0%, dwarf 82% and 13.8%, whose haft is two pixels wide there and lies over the beard and the coat |
+| Round trip | met: at most 0.1% in every drawn view |
+| One item | **not measurable** as written: the sword has no colour the armour lacks. The second blade was on the far shin, not the far arm. In its place a test holds that no shin reaches further than 7 px from its bone; without the points one reaches more than 10 px |
+| Stays in the hand | met: over idle, walk, run and attack in eight directions the item is drawn within 1 px of the forearm that holds it, in every frame, and its length is constant. The forearm stands in for the joint, on which the item is placed |
+| Checks | knight met. Dwarf **missed**: `check` and `export` fail on back feet that the art hides, and they fail the same without the points |
+| Judged | **missed**: the marked item in 40 of 72 answers (56%), the unmarked in 8, 24 cannot tell; controls held. Knight 24 of 36 with 2 against, dwarf 16 of 36 with 6 against |
+| Existing outputs | met on nine imported characters, byte-identical |
+
+- The dwarf's walk gains little (5 for, 2 against, 11 cannot tell): its axe was already cut into the arm that holds it.
+- The item stays within 25° of its drawn angle in idles, walks and runs. A fixed wrist turn, tried first, was right in
+  the walk and 86° off in the run.

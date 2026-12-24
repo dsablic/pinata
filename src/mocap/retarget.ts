@@ -245,7 +245,7 @@ export function retargetRotations (clip: Clip, options: RetargetOptions): BodyFr
     }
   })
   setRootVelocities(frames, clip.fps)
-  if (options.style !== undefined) applyStyle(frames, options.style)
+  if (options.style !== undefined) applyStyle(frames, options.style, clip.kind)
   return frames
 }
 

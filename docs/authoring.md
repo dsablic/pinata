@@ -126,7 +126,7 @@ images and marks the joints in pixels of each image:
 - A sword, axe or staff becomes a part of its own when its far end is marked: `itemTipR` or `itemTipL`, by the hand
   that holds it, in every view that shows it. Mark `itemEndR` or `itemEndL` too when it reaches past the hand on the
   other side, as a haft does. Without them it is cut into the arm, the legs or whatever it crosses, and moves with
-  that.
+  that. A marked tip counts as carrying, whatever `carrying` says.
 - A second import writes a new package: changes made by hand to `rig.json`, `mannequin.json`, `retarget.json` or
   `skin.json` of the first are not carried over.
 - The skin is `"asDrawn": true`: each sprite is kept as it stands in its view, with pivots at its two joints, up to 32
@@ -931,9 +931,10 @@ Both fields are optional. `hang` says which joints follow the chest and the head
 shoulders, the head and everything on the upper torso (cape anchors, an emblem) under `chest`, and the hat, face, eyes
 and plume under `head`, so they turn with the spine and neck; a joint named nowhere moves rigidly with its parent.
 `style.amplitude` scales a joint's captured movement (1.3 on hips and 1.8 on shoulders livens a stiff walk; below 1
-stiffens); `swing` does the same in walks, runs and turns only, on top of `amplitude` (1.8 and 2.5 make 4.5); `offset`
-(fixed degrees `[x, y, z]` per joint), `variation`, `rate` and `stride` (0.5 to 2) are the other fields. A wrong joint
-name is reported with the file and path.
+stiffens); `swing` does the same in walks, runs and turns only, on top of `amplitude` (1.8 and 2.5 make 4.5); `steady`
+holds a joint near its rest turn (0 free, 1 fixed) in everything but attacks; `offset` (fixed degrees `[x, y, z]` per
+joint), `variation`, `rate` and `stride` (0.5 to 2) are the other fields. A wrong joint name is reported with the file
+and path.
 
 ### Cape and cloth in a skinned character
 

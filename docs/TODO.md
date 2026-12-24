@@ -29,8 +29,8 @@ reliably. In the roadmap's order:
    and art over 64 px are converted to a chosen height first, and missing views get guides to paint over;
    three-quarter views are [turned from the drawn ones](plans/2026-12-23-turned-views.md). Empty arms [swing
    wider](plans/2026-12-24-imported-arm-swing.md) than the capture. A marked
-   [cape](plans/2026-12-24-imported-capes.md) hangs as cloth; [held items](plans/2026-12-24-imported-held-items.md) are
-   next. Three image-model characters import and move;
+   [cape](plans/2026-12-24-imported-capes.md) hangs as cloth; a marked [sword or
+   axe](plans/2026-12-24-imported-held-items.md) stays steady in the hand. Three image-model characters import and move;
    their [fading backdrops](plans/2026-12-24-uneven-backdrops.md) are cut off. [Floor
    shadows](plans/2026-12-24-floor-shadows.md) on flat backdrops are reported and cut off on request. Left from those
    three: hair that is drawn behind the head in one view and beside it in another, which a built three-quarter view

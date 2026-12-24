@@ -45,7 +45,7 @@ function comparisonOf ({ sheet: sizes }: Conversion): Image {
 }
 
 function summaryOf (imported: Imported): { lines: string[], ok: boolean } {
-  const { conversion, normalised, roundTrip, misfit, hidden, carrying, copied, turned, guides } = imported
+  const { conversion, normalised, roundTrip, misfit, hidden, carrying, holding, copied, turned, guides } = imported
   const problems = normalised.views.flatMap(view => view.problems.map(problem => `PROBLEM ${view.name}: ${problem}`))
   const notes = normalised.views.flatMap(view => view.notes.map(note => `note: ${view.name}: ${note}`))
   const trips = roundTrip.map(({ view, changed }) => {
@@ -67,7 +67,7 @@ function summaryOf (imported: Imported): { lines: string[], ok: boolean } {
       ...trips,
       `palette: ${normalised.palette.length}${reduced} colours${crowded}; height: ${normalised.height} px`,
       ...fit,
-      ...carrying.map(arm => {
+      ...carrying.filter(arm => !holding.includes(arm)).map(arm => {
         return `note: hand${arm} is taken to carry something, so that arm keeps the captured swing: ` +
           'name the hands that do in "carrying" in the points file, [] for none'
       }),

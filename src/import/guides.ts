@@ -1,6 +1,7 @@
 import { TRANSPARENT_CHAR } from '../formats/skin.ts'
 import type { SkinPart, ViewName } from '../formats/skin.ts'
 import { bodyOf } from './cape.ts'
+import { isItem } from './item.ts'
 import { createImage, setPixel } from '../image.ts'
 import type { Image } from '../image.ts'
 import { counterpart } from '../style/views.ts'
@@ -125,7 +126,7 @@ function mirrored (joints: Record<string, Point>): Record<string, Point> {
 }
 
 function besideShown (name: string, shown: Record<string, Pixel[]>): string {
-  const limb = LIMBS.find(names => names.includes(name)) as string[]
+  const limb = LIMBS.find(names => names.includes(name)) ?? []
   const near = [counterpart(name), ...limb, ...limb.map(counterpart), 'torso', 'head']
   return [name, ...near].find(other => (shown[other] ?? []).length > 0) ?? name
 }
@@ -168,13 +169,15 @@ export function guideOf (view: ViewName, { joints, widths, source, outline }: Gu
       const rise = source.joints.head[1] - source.joints.headTop[1]
       return wholeShape(pixels, [cx, placed.headTop[1] + rise], Math.sign(stretch), outline)
     }
+    if (isItem(name) && from !== name) return new Map()
     return limbShape(bone, source.parts[from], pixels, outline)
   }
   const nearest = (names: string[]): number => Math.max(...names.map(name => layerOf(name, view)))
   const neck = neckShape(placed.chest, placed.head, shown[besideShown('head', shown)], widths.head, outline)
+  const items = bones.map(({ name }) => name).filter(isItem).map(name => [name])
   const painted: Shape = new Map([
     ...edged(neck, outline),
-    ...[...LIMBS].sort((a, b) => nearest(a) - nearest(b)).flatMap(names => {
+    ...[...LIMBS, ...items].sort((a, b) => nearest(a) - nearest(b)).flatMap(names => {
       const shape: Shape = new Map(names.flatMap(name => [...shapeOf(name)]))
       return [...kept(names[0]) ? shape : edged(shape, outline)]
     })

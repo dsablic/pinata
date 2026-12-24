@@ -1410,23 +1410,98 @@ test('the fist leaves no gap in the item it covers', () => {
   assert.equal(empty, 0)
 })
 
-test('a held item keeps its length and stays near the angle it is drawn at', () => {
-  for (const [name, views] of Object.entries(HOLDING)) {
-    const { joints } = HELD[name as keyof typeof TIPS].look.skin.mannequin
+function anglesOf (dir: string, behaviour: 'idle' | 'walk' | 'run' | 'attack', rest: Vec3): number[] {
+  return takeOf(subjectFor(dir), behaviour).frames.map(({ joints, yaw }) => {
+    const at = sub(joints.itemTipR, joints.handR)
+    const [size, whole] = [Math.hypot(...at), Math.hypot(...rest)]
+    assert.ok(Math.abs(size / whole - 1) <= 0.01, `${behaviour}: ${size} of ${whole}`)
+    const drawn = turnToWorld(rest, yaw)
+    const cos = at.reduce((sum, v, k) => sum + v * drawn[k], 0) / size / whole
+    return Math.acos(Math.min(1, cos)) * 180 / Math.PI
+  })
+}
+
+test('a held item keeps its length and its drawn angle, and swings free in an attack', () => {
+  for (const name of ['knight', 'dwarf'] as const) {
+    const { joints } = HELD[name].look.skin.mannequin
     const rest = sub(joints.itemTipR, joints.handR)
-    inFolder(marksOf(views), views, dir => {
+    inFolder(marksOf(HOLDING[name]), HOLDING[name], dir => {
       importedInto(dir, 'points.json', 'held')
-      for (const { joints: now, yaw } of takeOf(subjectFor(join(dir, 'held')), 'walk').frames) {
-        const at = sub(now.itemTipR, now.handR)
-        const drawn = turnToWorld(rest, yaw)
-        const [size, whole] = [Math.hypot(...at), Math.hypot(...rest)]
-        assert.ok(Math.abs(size / whole - 1) <= 0.01, `${name}: ${size} of ${whole}`)
-        const cos = at.reduce((sum, v, k) => sum + v * drawn[k], 0) / size / whole
-        const off = Math.acos(Math.min(1, cos)) * 180 / Math.PI
-        assert.ok(off <= 28, `${name}: ${off} degrees off`)
+      for (const behaviour of ['idle', 'walk', 'run'] as const) {
+        const most = Math.max(...anglesOf(join(dir, 'held'), behaviour, rest))
+        assert.ok(most <= 25, `${name} ${behaviour}: ${most} degrees off`)
       }
+      assert.ok(Math.max(...anglesOf(join(dir, 'held'), 'attack', rest)) >= 90, `${name}: the attack is held back`)
     })
   }
+})
+
+test('one view alone keeps the item in its hand, on the other side seen from behind', () => {
+  for (const view of HOLDING.knight) {
+    const { views } = importCharacter(marksOf([view]), [view]).look.skin.skin
+    for (const [name, { parts, joints }] of Object.entries(views!)) {
+      assert.ok(inkOf(parts.itemR) > 0, `${view.name} as ${name}: no item`)
+      if (view.name !== 'front' || name !== 'back') continue
+      const { front } = views!
+      const [seen, drawn] = [joints!, front.joints!].map(at => at.itemTipR[0] - at.handR[0])
+      assert.equal(seen, -drawn)
+      assert.ok(joints!.handR[0] > 0 && front.joints!.handR[0] < 0)
+    }
+  }
+})
+
+test('the arm that holds an item reaches it and takes no more of the body than without one', () => {
+  for (const name of ['knight', 'dwarf'] as const) {
+    const bare = cardinal(standingViews(name))
+    const plain = importCharacter(marksOf(bare), bare).look.skin.skin.views!.side.parts
+    const { torso, forearmR, itemR } = HELD[name].look.skin.skin.views!.side.parts
+    assert.ok(inkOf(torso) >= 0.7 * inkOf(plain.torso), `${name}: torso ${inkOf(torso)} of ${inkOf(plain.torso)}`)
+    const drawnTo = forearmR.rows!.length - 1 - forearmR.pivotA![1]
+    const { joints } = HELD[name].look.skin.skin.views!.side
+    const itemFrom = joints!.handR[1] - joints!.elbowR[1] - itemR.pivotA![1]
+    assert.ok(itemFrom - drawnTo <= 1, `${name}: ${itemFrom - drawnTo} rows between the arm and the item`)
+  }
+})
+
+test('a staff before the body leaves the torso and the head their own pixels', () => {
+  const staffed = HOLDING.knight.map(view => {
+    const [x, top, end] = [view.points[view.name === 'side' ? 'pelvis' : 'handR'][0], 3, view.points.ankleR[1]]
+    const points = { ...view.points, itemTipR: [x, top] as Point, itemEndR: [x, end] as Point }
+    return { ...edited(view, image => bar(image, x, top, 2, end - top + 1, 0x8a5a2a)), points }
+  })
+  const [own, plain] = [importCharacter(marksOf(staffed), staffed), HELD.knight].map(({ look }) => {
+    return look.skin.skin.views!.side.parts
+  })
+  for (const part of ['torso', 'head']) {
+    assert.ok(inkOf(own[part]) >= 0.6 * inkOf(plain[part]), `${part}: ${inkOf(own[part])} of ${inkOf(plain[part])}`)
+  }
+})
+
+test('items in both hands keep their own pixels', () => {
+  const DAGGER = 0xff00ff
+  const both = HOLDING.knight.map(view => {
+    const [x, y] = view.points.handL
+    const points = { ...view.points, itemTipL: [x, y + 6] as Point }
+    return { ...edited(view, image => bar(image, x, y, 2, 7, DAGGER)), points }
+  })
+  const { palette, views } = importCharacter(marksOf(both), both).look.skin.skin
+  for (const [view, { parts }] of Object.entries(views!)) {
+    const seen = new Set([...(parts.itemL.rows ?? []).join('')].filter(key => key !== '.').map(key => palette[key]))
+    assert.ok(seen.has('#ff00ff') && seen.size <= 2, `${view}: ${[...seen].join()}`)
+  }
+})
+
+test('the guide of a missing view shows the held item', () => {
+  const side = HOLDING.knight.filter(({ name }) => name === 'side')
+  for (const [view, guide] of Object.entries(importCharacter(marksOf(side), side).guides)) {
+    const [[hx, hy], [tx, ty]] = [guide.points.handR, guide.points.itemTipR]
+    assert.ok(Math.hypot(tx - hx, ty - hy) >= 6, `${view}: the tip is at the hand`)
+  }
+})
+
+test('a tip marked on the hand is refused', () => {
+  const none = HOLDING.knight.map(view => ({ ...view, points: { ...view.points, itemTipR: view.points.handR } }))
+  assert.throws(() => importCharacter(marksOf(none), none), /mark the item's far end/)
 })
 
 test('a three-quarter view takes the item from the view that shows it longest', () => {

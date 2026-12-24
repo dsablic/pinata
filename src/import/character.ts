@@ -34,8 +34,9 @@ import { coloursIn, okLab, paletteOf } from './palette.ts'
 import { KNOWN } from './points.ts'
 import type { Marks, MarkedView, Point } from './points.ts'
 import { medianOf } from './samples.ts'
-import { holdingArms, itemColours, withItemSeeds } from './item.ts'
+import { holdingArms, isItem, ITEM_JOINTS, itemColours, withItemSeeds } from './item.ts'
 import type { ItemColours } from './item.ts'
+import { mirroredAsDrawn } from '../style/views.ts'
 import { carries, swingStyle } from './swing.ts'
 import type { Arm } from './swing.ts'
 import { heldTogether, turnedFrom, turnedView } from './turned.ts'
@@ -51,6 +52,7 @@ export type Imported = {
   normalised: Normalised
   hidden: Hidden[]
   carrying: Arm[]
+  holding: Arm[]
   copied: Partial<Record<ViewName, ViewName>>
   turned: Partial<Record<ViewName, Turned>>
   guides: Partial<Record<ViewName, Guide>>
@@ -183,11 +185,9 @@ function capeLook (arts: Map<ViewName, Art>, joints: Joints): CapeLook {
   return { colours: capeColours(shown, body, outline), body, outline }
 }
 
-function refuseLostCape (cuts: Map<ViewName, CutView>): void {
-  const seen = [...cuts.values()].map(({ pixels, guessed }) => (pixels[CAPE]?.size ?? 1) - (guessed[CAPE]?.size ?? 0))
-  if (seen.some(count => count > 0)) return
-  throw new Error('no cape was found between its corners: mark the hem corners on the cape\'s own colours, not on ' +
-    'its outline or on the body, or give a back view')
+function refuseLost (cuts: Map<ViewName, CutView>, part: string, said: string): void {
+  const seen = [...cuts.values()].map(({ pixels, guessed }) => (pixels[part]?.size ?? 1) - (guessed[part]?.size ?? 0))
+  if (seen.every(count => count <= 0)) throw new Error(said)
 }
 
 function bonesIn (view: ViewName, art: Art, joints: Joints): Bone[] {
@@ -279,7 +279,18 @@ function otherSide<T> (named: Record<string, T>): Record<string, T> {
 
 function seenFrom (cut: CutView, from: ViewName, view: ViewName): CutView {
   if (facingOf(from) * facingOf(view) !== -1) return cut
-  return { ...cut, parts: otherSide(cut.parts), joints: otherSide(cut.joints) }
+  const limbs = Object.fromEntries(Object.entries(cut.parts).filter(([name]) => !isItem(name)))
+  const [parts, joints] = [otherSide(limbs), otherSide(cut.joints)]
+  for (const joint of ITEM_JOINTS) delete joints[joint]
+  for (const arm of holdingArms([cut.joints])) {
+    const [name, hand] = [`item${arm}`, `hand${arm}`]
+    parts[name] = mirroredAsDrawn(cut.parts[name])
+    for (const joint of ITEM_JOINTS.filter(joint => joint.endsWith(arm) && cut.joints[joint] !== undefined)) {
+      const [dx, dy] = [0, 1].map(k => cut.joints[joint][k] - cut.joints[hand][k])
+      joints[joint] = [joints[hand][0] - dx, joints[hand][1] + dy]
+    }
+  }
+  return { ...cut, parts, joints }
 }
 
 function nearestView (view: ViewName, drawn: ViewName[]): ViewName {
@@ -463,14 +474,18 @@ function assembled (marks: Marks, { normalised, conversion }: Sized, turnable: V
   const isCaped = joints.capeTopL !== undefined
   const cape = capeLook(arts, joints)
   const items = itemsIn(arts, joints)
+  const holding = holdingArms([joints])
   const cuts = new Map<ViewName, CutView>()
   for (const [view, art] of arts) {
     const front = isCaped && view === 'back' ? cuts.get('front') : undefined
     cuts.set(view, cutView(view, art, { joints, letters, cape, items, front }))
   }
-  refuseLostCape(cuts)
+  refuseLost(cuts, CAPE, 'no cape was found between its corners: mark the hem corners on the cape\'s own colours, ' +
+    'not on its outline or on the body, or give a back view')
+  for (const arm of holding) {
+    refuseLost(cuts, `item${arm}`, `nothing was found from hand${arm} to itemTip${arm}: mark the item\'s far end`)
+  }
   const flat = [...cuts].filter(([view]) => view === 'front' || view === 'back').map(([, cut]) => cut)
-  const holding = holdingArms([joints])
   const carrying = SIDES.filter(arm => {
     if (holding.includes(arm)) return true
     return marks.carrying?.includes(`hand${arm}`) ?? flat.some(cut => cut.carrying.includes(arm))
@@ -534,6 +549,7 @@ function assembled (marks: Marks, { normalised, conversion }: Sized, turnable: V
     normalised: { ...normalised, views: heightsCompared(normalised.views, arts) },
     hidden: [...cuts.values()].flatMap(cut => cut.hidden),
     carrying,
+    holding,
     copied,
     turned,
     guides,

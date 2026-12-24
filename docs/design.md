@@ -657,6 +657,8 @@ Plan: [page world](plans/2026-10-31-page-world.md).
   with one style still differ; `rate` scales playback speed and `stride` the length of the path.
 - `swing` multiplies `amplitude` in walks, runs and turns only. A swing wide enough for a small walk brings an idle
   hand up to the face and turns a punch into flailing; `amplitude` still scales every take, attacks included.
+- `steady` turns a joint toward its rest turn by that share (0 free, 1 fixed) in every take but attacks. A held item
+  is drawn at one angle, and each take holds the wrist at another.
 - The mean rotation is the normalized sum of the quaternions, each turned to the first one's hemisphere.
 
 ### `database.ts`
@@ -2157,8 +2159,8 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 - The torso's row widths are smoothed over two rows either way, since cutting the arms away leaves notches.
 - Limbs are the front or back view's pixels slanted to the turned joints, and feet are its feet as drawn. The side
   view's far foot is partly hidden, so its guessed pixels frayed the toes, and slanted feet became spikes. Only a foot
-  the front or back view hides comes from the side view. A held item keeps the direction it has in the front or back
-  view.
+  the front or back view hides comes from the side view. A held item is the side view's
+  where that shows it more than a tenth longer.
 - In `frontSide` the feet still point at the viewer. The side view's near foot in their place was built and rejected:
   directions read no better, two shoes that overlap broke up, and black shoes, odd boots, small feet and outline spurs
   each needed a rule of their own.
@@ -2223,9 +2225,15 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 - A colour that is foreign to the item only makes growth dearer. Off the body nothing competes, so a blade is taken
   whole whatever its colours.
 - The fist hides the item's grip. Those pixels are filled in, or the end below the fist floats when the item turns.
-- The holding arm is damped and its wrist rolled (`swing.ts`): at the capture's full movement an upright axe leaned
-  29° to 37° and covered the head. The roll is one constant for every item. The other two wrist axes helped the axe or
-  the sword and harmed the other.
+- The holding wrist is `steady` at 0.8, so the item stays within 25° of its drawn angle in idles, walks and runs, and
+  an attack still swings it. A fixed wrist offset was tried: right for the walk, it put the axe 86° off in the run.
+- The forearm that holds an item is cut from the elbow to the hand, not to the wrist, and never starts beside the
+  item. Without it the fist went to the item and the thigh, and the sword hung 3 px off the arm; moved aside, it took
+  half a backpack.
+- Where the item's line runs over a bone's own line, that bone starts beside the item. A staff before the body took
+  the whole torso and head.
+- In a view copied from the opposite side the limbs swap sides and the item does not: it is mirrored into its own
+  hand.
 - An axe seen edge-on over a beard is two pixels wide, and the cut takes some beard and coat with it.
 
 ### `cut.ts`

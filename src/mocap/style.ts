@@ -10,6 +10,7 @@ import { isSpanKey } from './span.ts'
 export type MotionStyle = {
   amplitude?: Record<string, number>
   swing?: Record<string, number>
+  steady?: Record<string, number>
   offset?: Record<string, [number, number, number]>
   variation?: number
   seed?: number
@@ -24,13 +25,14 @@ const STYLE_SCHEMA: Schema = {
   fields: {
     amplitude: { kind: 'map', of: { kind: 'number', min: 0, max: 3 }, note: 'joint to a scale of its movement' },
     swing: { kind: 'map', of: { kind: 'number', min: 0, max: 3 }, note: 'the same, in walks, runs and turns only' },
+    steady: { kind: 'map', of: { kind: 'number', min: 0, max: 1 }, note: 'joint held at rest: 0 free, 1 fixed' },
     offset: { kind: 'map', of: { kind: 'vec3' }, note: 'joint to a fixed turn [x, y, z] in degrees' },
     variation: { kind: 'number', min: 0, max: 20, note: 'degrees of seeded offset on every joint' },
     seed: { kind: 'number', integer: true },
     rate: { kind: 'number', min: 0.5, max: 2, note: 'playback speed' },
     stride: { kind: 'number', min: 0.5, max: 2, note: 'scale of the path' }
   },
-  optional: ['amplitude', 'swing', 'offset', 'variation', 'seed', 'rate', 'stride']
+  optional: ['amplitude', 'swing', 'steady', 'offset', 'variation', 'seed', 'rate', 'stride']
 }
 
 export function validateStyle (input: unknown): Validated<MotionStyle> {
@@ -50,7 +52,7 @@ export function meanRotation (rotations: Matrix[]): Matrix {
   return fromQuaternion(sum)
 }
 
-export function applyStyle (frames: BodyFrame[], style: MotionStyle): void {
+export function applyStyle (frames: BodyFrame[], style: MotionStyle, kind?: string): void {
   if (frames.length === 0) return
   const joints = Object.keys(frames[0].rotations).filter(key => !isSpanKey(key)).sort()
   const next = random(style.seed ?? 1)
@@ -65,9 +67,10 @@ export function applyStyle (frames: BodyFrame[], style: MotionStyle): void {
     const amplitude = (style.amplitude?.[joint] ?? 1) * (style.swing?.[joint] ?? 1)
     const mean = amplitude === 1 ? undefined : meanRotation(frames.map(frame => frame.rotations[joint]))
     const turn = turns.get(joint) as Matrix
+    const held = kind === 'attack' ? 0 : style.steady?.[joint] ?? 0
     for (const frame of frames) {
       const scaled = mean === undefined ? frame.rotations[joint] : interpolate(mean, frame.rotations[joint], amplitude)
-      frame.rotations[joint] = multiply(turn, scaled)
+      frame.rotations[joint] = multiply(turn, held === 0 ? scaled : interpolate(scaled, IDENTITY, held))
     }
   }
 }

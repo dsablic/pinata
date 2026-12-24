@@ -140,7 +140,7 @@ Batches B and C, on the two LPC characters unless named, three judges, controls 
 
 | Gate | Result |
 |---|---|
-| Directions | walk met: 40 of 48 (83%). Idle not met: 40 of 48 (83% against 90%). Front-left and front-right not met: 6 of 12 each, named "front" otherwise |
+| Directions | not met: two panels of the LPC characters gave 40 and 36 of 48 idle (83% and 75% against 90%), and the same for walk against 80%, the later one with the wide arm swing |
 | Motion against hand animation | not met: never preferred, tied in 7 of 36 answers (19% against 40%) |
 | A fresh agent imports | a passing `check` on the 6th run and a passing export from the LPC knight's three views; open, since it used the command line and not the MCP server |
 | From one view | a passing `check` on the 5th run and a passing export from the front alone; idle directions not met: 20 of 24 (83% against 90%) |
@@ -149,4 +149,5 @@ Batches B and C, on the two LPC characters unless named, three judges, controls 
   walks, runs and turns only ([arm swing](2026-12-24-imported-arm-swing.md)).
 - In side walks the two legs share their shades and merge as they pass, which hand animation avoids with a darker far
   leg. Built and [not in the tool](2026-12-24-far-limbs.md): judges did not prefer it often enough.
-- A front three-quarter view built from the drawn ones is read as the front half the time.
+- A front three-quarter view built from the drawn ones is often read as the front. Pointing its feet the way it faces
+  did not change that ([turned views](2026-12-23-turned-views.md)).

@@ -2155,6 +2155,9 @@ runs the first step alone: images of one character in, one pixel per art pixel o
   view's far foot is partly hidden, so its guessed pixels frayed the toes, and slanted feet became spikes. Only a foot
   the front or back view hides comes from the side view. A held item keeps the direction it has in the front or back
   view.
+- In `frontSide` the feet still point at the viewer. The side view's near foot in their place was built and rejected:
+  directions read no better, two shoes that overlap broke up, and black shoes, odd boots, small feet and outline spurs
+  each needed a rule of their own.
 - Joints are turned from where the two drawings show them, since the fitted rig's perspective is not the art's.
 - Outline pixels the importer guessed under other parts take the colour beside them before turning, or they show as
   cracks where parts have moved. The finished figure then gets one closed outline, from its parts together. Edges that

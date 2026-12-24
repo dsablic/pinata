@@ -42,7 +42,7 @@ The owner judges the look on the viewing page. Independent review after the batc
 | Holds together | met at 48 px and on the four imported characters; **missed** at 64 px on two examples |
 | Round trip | met: 0.0% in every drawn view |
 | Existing outputs | met: byte-identical; imports with one neighbour or drawn three-quarter views unchanged |
-| Directions | not judged yet |
+| Directions | on the two LPC characters, an image-model character and the model sheet: idle 72 of 96 (75%) and walk 71 of 96 (74%), both **missed**; of 24 each, front-left 15, front-right 15 and back-left 15 (**missed**), back-right 16 (met) |
 
 Pixels that differ from the drawn three-quarter views, turned view against side copy, in percent:
 
@@ -53,6 +53,9 @@ Pixels that differ from the drawn three-quarter views, turned view against side 
 | rogue | 61.8 against 76.3 | 60.3 against 76.9 |
 | wizard | 55.1 against 54.0 | 54.1 against 56.7 |
 
+- Feet that point the way the character faces do not settle the directions. Three versions gave 73 to 79 idle and 73
+  to 79 walk of 96, and the most finished one 73 and 73. Back views that did not change moved by up to 3 of 24 between
+  panels, so a change has to gain more than that to count.
 - Pixels that differ do not show whether a face is whole: heads squeezed row by row scored about the same, and the owner
   saw torn eyes. A test holds the middle of the turned head to the drawn one.
 - The wizard's drawn three-quarter views are nearly its side view, so the copy scores well. The knight's turned cape is

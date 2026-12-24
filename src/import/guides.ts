@@ -1,7 +1,7 @@
 import { TRANSPARENT_CHAR } from '../formats/skin.ts'
 import type { SkinPart, ViewName } from '../formats/skin.ts'
 import { bodyOf } from './cape.ts'
-import { isItem } from './item.ts'
+import { isItem, ITEM_JOINTS } from './item.ts'
 import { createImage, setPixel } from '../image.ts'
 import type { Image } from '../image.ts'
 import { counterpart } from '../style/views.ts'
@@ -151,9 +151,15 @@ export function guideOf (view: ViewName, { joints, widths, source, outline }: Gu
   const standing = (joint: string, [x, y]: Point): Point => {
     return [x, Math.min(-1, joint.startsWith('toe') ? Math.max(y, highestToe) : y)]
   }
+  const flip = opposite || across ? -1 : 1
   const placed = Object.fromEntries(Object.entries(opposite ? mirrored(source.joints) : joints).map(([joint, at]) => {
     return [joint, standing(joint, at)]
   }))
+  for (const joint of ITEM_JOINTS.filter(joint => source.joints[joint] !== undefined)) {
+    const hand = `hand${joint.slice(-1)}`
+    const [dx, dy] = [0, 1].map(k => source.joints[joint][k] - source.joints[hand][k])
+    placed[joint] = [placed[hand][0] + flip * dx, placed[hand][1] + dy]
+  }
   const bones = bonesOf(bodyOf(placed).parts, placed, widths)
   const shown = Object.fromEntries(Object.entries(source.parts).map(([name, part]) => {
     return [name, pixelsOf(part, source.colours)]
@@ -163,13 +169,13 @@ export function guideOf (view: ViewName, { joints, widths, source, outline }: Gu
     const bone = bones.find(own => own.name === name) as Bone
     const from = besideShown(name, shown)
     const [pixels, [cx, cy]] = [shown[from], bone.a]
+    if (isItem(name)) return new Map(pixels.map(({ at: [x, y], rgb }) => [keyOf(cx + flip * x, cy + y), rgb]))
     if (kept(name)) return new Map(pixels.map(({ at: [x, y], rgb }) => [keyOf(cx - x, cy + y), rgb]))
     if (name === 'torso' && from === name) return wholeShape(pixels, bone.a, stretch, outline)
     if (name === 'head' && from === name) {
       const rise = source.joints.head[1] - source.joints.headTop[1]
       return wholeShape(pixels, [cx, placed.headTop[1] + rise], Math.sign(stretch), outline)
     }
-    if (isItem(name) && from !== name) return new Map()
     return limbShape(bone, source.parts[from], pixels, outline)
   }
   const nearest = (names: string[]): number => Math.max(...names.map(name => layerOf(name, view)))
@@ -179,7 +185,7 @@ export function guideOf (view: ViewName, { joints, widths, source, outline }: Gu
     ...edged(neck, outline),
     ...[...LIMBS, ...items].sort((a, b) => nearest(a) - nearest(b)).flatMap(names => {
       const shape: Shape = new Map(names.flatMap(name => [...shapeOf(name)]))
-      return [...kept(names[0]) ? shape : edged(shape, outline)]
+      return [...kept(names[0]) || isItem(names[0]) ? shape : edged(shape, outline)]
     })
   ])
   const at = [...painted.keys()].map(pointOf)

@@ -1404,6 +1404,32 @@ test('a view with a held item stands as drawn', () => {
   }
 })
 
+function piecesOf ({ rows = [] }: SkinPart): number[] {
+  const left = new Set(rows.flatMap((row, y) => [...row].flatMap((key, x) => key === '.' ? [] : [`${x},${y}`])))
+  return [...left].flatMap(start => {
+    if (!left.delete(start)) return []
+    const piece = [start]
+    for (const at of piece) {
+      const [x, y] = at.split(',').map(Number)
+      for (const next of [-1, 0, 1].flatMap(dy => [-1, 0, 1].map(dx => `${x + dx},${y + dy}`))) {
+        if (left.delete(next)) piece.push(next)
+      }
+    }
+    return [piece.length]
+  })
+}
+
+test('an item leaves no crumb of its outline with the body', () => {
+  for (const [name, { look }] of Object.entries(HELD)) {
+    for (const view of ['front', 'back'] as const) {
+      for (const [part, sprite] of Object.entries(look.skin.skin.views![view].parts)) {
+        const crumbs = piecesOf(sprite).filter(size => size <= 5)
+        assert.deepEqual(crumbs, [], `${name} ${view} ${part}`)
+      }
+    }
+  }
+})
+
 test('the fist leaves no gap in the item it covers', () => {
   const { rows = [] } = HELD.dwarf.look.skin.skin.views!.side.parts.itemR
   const empty = rows.filter(row => /^\.*$/.test(row)).length
@@ -1463,17 +1489,23 @@ test('the arm that holds an item reaches it and takes no more of the body than w
   }
 })
 
-test('a staff before the body leaves the torso and the head their own pixels', () => {
-  const staffed = HOLDING.knight.map(view => {
-    const [x, top, end] = [view.points[view.name === 'side' ? 'pelvis' : 'handR'][0], 3, view.points.ankleR[1]]
-    const points = { ...view.points, itemTipR: [x, top] as Point, itemEndR: [x, end] as Point }
-    return { ...edited(view, image => bar(image, x, top, 2, end - top + 1, 0x8a5a2a)), points }
-  })
-  const [own, plain] = [importCharacter(marksOf(staffed), staffed), HELD.knight].map(({ look }) => {
-    return look.skin.skin.views!.side.parts
-  })
-  for (const part of ['torso', 'head']) {
-    assert.ok(inkOf(own[part]) >= 0.6 * inkOf(plain[part]), `${part}: ${inkOf(own[part])} of ${inkOf(plain[part])}`)
+test('a staff on or beside the middle of the body leaves the torso and the head their own pixels', () => {
+  const sideOf = (views: Standing[]): Record<string, SkinPart> => {
+    return importCharacter(marksOf(views), views).look.skin.skin.views!.side.parts
+  }
+  const bare = sideOf(cardinal(standingViews('knight')))
+  for (const beside of [-2, -1, 0, 1, 2]) {
+    const [plain, marked] = [false, true].map(isMarked => sideOf(cardinal(standingViews('knight')).map(view => {
+      const [x, y] = view.name === 'side' ? [view.points.pelvis[0] + beside, view.points.handR[1]] : view.points.handR
+      const [top, end] = [3, view.points.ankleR[1]]
+      const item: Record<string, Point> = isMarked ? { itemTipR: [x, top], itemEndR: [x, end] } : {}
+      const points = { ...view.points, handR: [x, y] as Point, ...item }
+      return { ...edited(view, image => bar(image, x, top, 1, end - top + 1, 0x20c040)), points }
+    })))
+    for (const part of ['torso', 'head']) {
+      const own = Math.min(inkOf(plain[part]), inkOf(bare[part]))
+      assert.ok(inkOf(marked[part]) >= 0.75 * own, `${beside} px, ${part}: ${inkOf(marked[part])} of ${own}`)
+    }
   }
 })
 
@@ -1491,11 +1523,20 @@ test('items in both hands keep their own pixels', () => {
   }
 })
 
-test('the guide of a missing view shows the held item', () => {
-  const side = HOLDING.knight.filter(({ name }) => name === 'side')
-  for (const [view, guide] of Object.entries(importCharacter(marksOf(side), side).guides)) {
-    const [[hx, hy], [tx, ty]] = [guide.points.handR, guide.points.itemTipR]
-    assert.ok(Math.hypot(tx - hx, ty - hy) >= 6, `${view}: the tip is at the hand`)
+test('the guide of a missing view shows the whole held item, with its ends where they were marked', () => {
+  for (const name of ['knight', 'dwarf'] as const) {
+    const [side] = HOLDING[name].filter(view => view.name === 'side')
+    const fromHand = (points: Record<string, Point>, joint: string): Point => {
+      return [Math.abs(points[joint][0] - points.handR[0]), points[joint][1] - points.handR[1]]
+    }
+    for (const [view, { points, image }] of Object.entries(importCharacter(marksOf([side]), [side]).guides)) {
+      for (const joint of Object.keys(TIPS[name])) {
+        assert.deepEqual(fromHand(points, joint), fromHand(side.points, joint), `${name} ${view}: ${joint}`)
+        const [x, y] = points[joint]
+        const near = [-1, 0, 1].flatMap(dy => [-1, 0, 1].map(dx => getPixel(image, x + dx, y + dy)))
+        assert.ok(near.some(rgb => rgb !== TRANSPARENT), `${name} ${view}: nothing is drawn at ${joint}`)
+      }
+    }
   }
 })
 

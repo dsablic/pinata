@@ -2227,11 +2227,15 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 - The fist hides the item's grip. Those pixels are filled in, or the end below the fist floats when the item turns.
 - The holding wrist is `steady` at 0.8, so the item stays within 25° of its drawn angle in idles, walks and runs, and
   an attack still swings it. A fixed wrist offset was tried: right for the walk, it put the axe 86° off in the run.
-- The forearm that holds an item is cut from the elbow to the hand, not to the wrist, and never starts beside the
-  item. Without it the fist went to the item and the thigh, and the sword hung 3 px off the arm; moved aside, it took
-  half a backpack.
-- Where the item's line runs over a bone's own line, that bone starts beside the item. A staff before the body took
-  the whole torso and head.
+- The forearm that holds an item is cut from the elbow to the hand, not to the wrist. Without it the fist went to the
+  item and the thigh, and the sword hung 3 px off the arm.
+- An item is laid over a body cut without it (`over`). A pixel is the item's if the cut with the item gives it to the
+  item and it lies beside the item's line, or the item reaches it at no more than 1.2 times the body's cost. In one
+  cut alone the item was a wall: a staff a pixel beside the middle of the body left the torso 6 of its pixels.
+  Starting the torso beside the item helped only where the lines ran together.
+- The body pieces an item cuts off stay with the body, but for crumbs of a few pixels, which are the item's outline
+  and would float beside it.
+- The guide of a missing view shows the item as drawn, at the hand, with its ends where they were marked.
 - In a view copied from the opposite side the limbs swap sides and the item does not: it is mirrored into its own
   hand.
 - An axe seen edge-on over a beard is two pixels wide, and the cut takes some beard and coat with it.

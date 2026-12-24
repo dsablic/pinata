@@ -13,7 +13,9 @@ on the picture should be enough.
   swapped to the other hand in a copied view.
 - **The cut.** One part, `itemR` or `itemL`, from the hand to the tip. It starts from the line between the end and the
   tip, outside the fist. Growing into a colour that makes up more of the body than of the item, counted over all drawn
-  views, costs four times as much. Colour alone cannot decide: a blade is the steel of the armour.
+  views, costs four times as much. Colour alone cannot decide: a blade is the steel of the armour. The body is also
+  cut as if there were no item, and keeps what it reaches much more cheaply, so an item before it does not wall off
+  what lies behind.
 - **Carried.** The tip and the end move rigidly with the arm (`carried` in `rig.json`), so the item keeps its length.
 - **Behind and in front.** The item lies under the forearm and the fist that holds it, and with that arm behind or
   before the body.
@@ -47,14 +49,16 @@ imported from their front, side and back views.
 
 | Gate | Result |
 |---|---|
-| The cut | front and back met: knight 90% of the item and 1.1% of the body, 100% and 2.3%; dwarf 95% and 1.1%, 100% and 3.6%. Side **missed**: knight 88% and 2.0%, dwarf 82% and 13.8%, whose haft is two pixels wide there and lies over the beard and the coat |
+| The cut | front met: knight 90% of the item and 1.1% of the body, dwarf 95% and 2.8%. Back met on the knight (100%, 2.3%), **missed** on the dwarf (100%, 5.4%). Side **missed**: knight 88% and 2.0%, dwarf 82% and 12.7%, whose haft is two pixels wide there and lies over the beard and the coat |
 | Round trip | met: at most 0.1% in every drawn view |
 | One item | **not measurable** as written: the sword has no colour the armour lacks. The second blade was on the far shin, not the far arm. In its place a test holds that no shin reaches further than 7 px from its bone; without the points one reaches more than 10 px |
-| Stays in the hand | met: over idle, walk, run and attack in eight directions the item is drawn within 1 px of the forearm that holds it, in every frame, and its length is constant. The forearm stands in for the joint, on which the item is placed |
+| Stays in the hand | met: the item is placed on the pixel of the hand's joint, and over idle, walk, run and attack in eight directions it is drawn within 1 px of the forearm that holds it, in every frame. Its length is constant |
 | Checks | knight met. Dwarf **missed**: `check` and `export` fail on back feet that the art hides, and they fail the same without the points |
-| Judged | **missed**: the marked item in 40 of 72 answers (56%), the unmarked in 8, 24 cannot tell; controls held. Knight 24 of 36 with 2 against, dwarf 16 of 36 with 6 against |
+| Judged | met without margin: the marked item in 48 of 72 answers (67%), the unmarked in 9, 15 cannot tell; controls held. Knight 26 of 36 with 3 against, dwarf 22 of 36 with 6 against. Three panels on earlier cuts missed it, with 36, 37 and 40 |
 | Existing outputs | met on nine imported characters, byte-identical |
 
-- The dwarf's walk gains little (5 for, 2 against, 11 cannot tell): its axe was already cut into the arm that holds it.
+- The dwarf's walk gains least (8 for, 3 against, 7 cannot tell): its axe was already cut into the arm that holds it.
+- A staff drawn before the body can still take part of it. With one at 36 places over the knight and the dwarf, the
+  torso or the head lost more than 40 px in 6 cases, at most 129, where a staff runs down through a cape or a pack.
 - The item stays within 25° of its drawn angle in idles, walks and runs. A fixed wrist turn, tried first, was right in
   the walk and 86° off in the run.

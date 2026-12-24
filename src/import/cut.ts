@@ -17,10 +17,14 @@ export type Bone = {
   seeds?: Point[]
   colours?: number[]
   area?: Point[]
+  over?: boolean
 }
+type Grown = { cost: Float64Array, owner: Int16Array }
 
 const EDGE_COST = 8
 const FOREIGN_COST = 4
+const BESIDE_SHARE = 0.36
+const OVER_REACH = 1.2
 const FAR_START = 0.5
 const DIAGONAL = Math.SQRT2
 const THREAD_ROUNDS = 8
@@ -152,7 +156,7 @@ function joinDetached (image: Image, owner: Int16Array): void {
   loose.forEach((at, i) => { owner[at] = joined[i] })
 }
 
-export function cutParts (image: Image, bones: Bone[]): Owned {
+function grown (image: Image, bones: Bone[]): Grown {
   const { width, height } = image
   const cost = new Float64Array(width * height).fill(Infinity)
   const owner = new Int16Array(width * height).fill(-1)
@@ -190,10 +194,73 @@ export function cutParts (image: Image, bones: Bone[]): Owned {
       }
     }
   }
-  settleThreads(owner, width, bones)
-  settleEnclosed(owner, width, bones)
-  settleIslands(image, owner, bones)
-  joinDetached(image, owner)
+  return { cost, owner }
+}
+
+function reachedFrom (starts: number[], width: number, isOpen: (at: number) => boolean): number[] {
+  const found = [...new Set(starts.filter(isOpen))]
+  const seen = new Set(found)
+  for (const at of found) {
+    for (const next of [at - 1, at + 1, at - width, at + width]) {
+      if (seen.has(next) || !isOpen(next)) continue
+      seen.add(next)
+      found.push(next)
+    }
+  }
+  return found
+}
+
+function settled (image: Image, bones: Bone[]): Grown {
+  const body = grown(image, bones)
+  settleThreads(body.owner, image.width, bones)
+  settleEnclosed(body.owner, image.width, bones)
+  settleIslands(image, body.owner, bones)
+  joinDetached(image, body.owner)
+  return body
+}
+
+function cutOff (owner: Int16Array, bones: Bone[], width: number): number[][] {
+  const joined = new Set(bones.flatMap((bone, index) => {
+    return reachedFrom(seedsOf(bone).map(([x, y]) => y * width + x), width, at => owner[at] === index)
+  }))
+  return [...owner.keys()].flatMap(start => {
+    if (owner[start] < 0 || joined.has(start)) return []
+    const piece = reachedFrom([start], width, at => owner[at] === owner[start])
+    for (const at of piece) joined.add(at)
+    return [piece]
+  })
+}
+
+function laidOver (image: Image, bones: Bone[]): Int16Array {
+  const { owner } = settled(image, bones)
+  const under = bones.filter(bone => !bone.over)
+  if (under.length === bones.length) return owner
+  const body = settled(image, under)
+  const items = bones.filter(bone => bone.over)
+  const alone = grown(image, items)
+  const marks = items.flatMap(bone => seedsOf(bone).map(([x, y]) => ({ x, y, reach: BESIDE_SHARE * bone.width })))
+  const seeds = marks.map(({ x, y }) => y * image.width + x)
+  const isBeside = (at: number): boolean => {
+    const [x, y] = [at % image.width, Math.floor(at / image.width)]
+    return marks.some(mark => Math.hypot(x - mark.x, y - mark.y) <= mark.reach)
+  }
+  const isOver = (at: number): boolean => {
+    if (owner[at] < 0 || bones[owner[at]].over !== true) return false
+    return isBeside(at) || alone.cost[at] <= OVER_REACH * body.cost[at]
+  }
+  const over = new Set(reachedFrom(seeds, image.width, isOver))
+  const laid = owner.map((index, at) => over.has(at) || index < 0 ? index : bones.indexOf(under[body.owner[at]]))
+  const isCrumb = (piece: number[]): boolean => {
+    return piece.every(at => bones[owner[at]].over === true && piece.length <= bones[owner[at]].width)
+  }
+  for (const piece of cutOff(laid, bones, image.width)) {
+    if (isCrumb(piece)) for (const at of piece) laid[at] = owner[at]
+  }
+  return laid
+}
+
+export function cutParts (image: Image, bones: Bone[]): Owned {
+  const owner = laidOver(image, bones)
   const owned: Owned = new Map(bones.map(({ name }) => [name, new Set<number>()]))
   owner.forEach((index, at) => {
     if (index >= 0) owned.get(bones[index].name)?.add(at)

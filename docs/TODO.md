@@ -40,11 +40,12 @@ reliably. In the roadmap's order:
    ground](plans/2026-12-24-imported-feet.md), and `check` passes on six of eight characters. The [ML
    proposal](proposals/ml-augmentation.md) shapes its inputs (files plus optional providers). The imported LPC
    characters give the same-art pairs (walk, slash, thrust, cast) for the next review.
-2. **[Game feel](plans/2026-12-24-game-feel.md), batch C:** the idle. A pose-to-pose layer with named phases
-   (anticipation, strike, follow-through, hold, recover) for idles, attacks, jumps and reactions; a resting pose under
-   every idle with cloth that answers the breath; holds and stepping on twos (as per-frame durations, not repeated
-   frames) and the feel filter as export settings; `check` reading the phases. Judged by round three of the owner's
-   page with the earlier pairs and the same-art pairs, and with enough pairs to tell a change from chance.
+2. **[Game feel](plans/2026-12-24-game-feel.md), batch A:** the owner prefers the swing without phases. A pose-to-pose
+   layer with named phases (anticipation, strike, follow-through, hold, recover) for idles, attacks, jumps and
+   reactions; a resting pose under every idle with cloth that answers the breath; holds and stepping on twos (as
+   per-frame durations, not repeated frames) and the feel filter as export settings; `check` reading the phases.
+   Judged by round three of the owner's page with the earlier pairs and the same-art pairs, and with enough pairs to
+   tell a change from chance.
 3. **[Animation benchmark](plans/2026-11-05-animation-benchmark.md), batch B:** the scorecard's computed numbers on
    both sides; a single-model judge would be a new gate fixed before its run. Runs beside 1 and 2.
 4. **Views:** import batches B and C, with view providers tried against the agent. The direction gates were missed

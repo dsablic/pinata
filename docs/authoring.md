@@ -101,10 +101,11 @@ images and marks the joints in pixels of each image:
   sprites up in `skin.json`. A `lost detail` line names a small feature the height could not carry (an eye, a buckle),
   where it was, and the height that keeps it.
 - The arms swing wider than the captured walk (`style.swing` in `retarget.json`: shoulders 2.5, elbows 1.5), as hand
-  animators draw them at this size; idles, attacks and jumps do not change. An arm that carries something keeps the
-  captured swing. Say which hands do with `"carrying": ["handR"]` beside `"name"` in the points file, or `[]` for
-  none. Without it the import guesses from the front and back views and names the arm in a `note` line; an upright
-  sword or a small weapon is missed, and a cloak wider than the arms counts as one.
+  animators draw them at this size; idles, attacks and jumps do not change. A package that has these numbers under
+  `style.amplitude` widens those too: rename the field to `swing`. An arm that carries something keeps the captured
+  swing. Say which hands do with `"carrying": ["handR"]` beside `"name"` in the points file, or `[]` for none. Without
+  it the import guesses from the front and back views and names the arm in a `note` line; an upright sword or a small
+  weapon is missed, and a cloak wider than the arms counts as one.
 - `roundTrip` compares the character at rest with the art and must pass. It says nothing about where the parts were
   cut: look at `pinata render` or an export for that. The `to draw` lines name what the art did not
   show: the filled-in pixels under other parts, and the missing views that start as copies of the nearest one. Edit
@@ -922,9 +923,9 @@ Both fields are optional. `hang` says which joints follow the chest and the head
 shoulders, the head and everything on the upper torso (cape anchors, an emblem) under `chest`, and the hat, face, eyes
 and plume under `head`, so they turn with the spine and neck; a joint named nowhere moves rigidly with its parent.
 `style.amplitude` scales a joint's captured movement (1.3 on hips and 1.8 on shoulders livens a stiff walk; below 1
-stiffens); `swing` does the same in walks, runs and turns only; `offset` (fixed degrees `[x, y, z]` per joint),
-`variation`, `rate` and `stride` (0.5 to 2) are the other fields. A wrong joint name is reported with the file and
-path.
+stiffens); `swing` does the same in walks, runs and turns only, on top of `amplitude` (1.8 and 2.5 make 4.5); `offset`
+(fixed degrees `[x, y, z]` per joint), `variation`, `rate` and `stride` (0.5 to 2) are the other fields. A wrong joint
+name is reported with the file and path.
 
 ### Cape and cloth in a skinned character
 

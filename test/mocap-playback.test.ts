@@ -158,13 +158,16 @@ test('style: the neutral style changes nothing; two styles on one clip differ by
   }
 })
 
-test('a wider swing reaches the walks and runs, not the idles, attacks and jumps', () => {
+test('a wider swing reaches every walk and run, not the idles, attacks and jumps', () => {
   const [plain, wide] = [{}, { swing: { shoulderL: 2.5, elbowL: 1.5 } }].map(style => {
     return buildDatabase(clips, retargetOptions('rogue', style))
   })
   assert.deepEqual(wide.performances, plain.performances)
   assert.deepEqual(wide.jumpTakes, plain.jumpTakes)
-  assert.notDeepEqual(wide.entries, plain.entries)
+  for (const [i, { name, frames }] of wide.entries.entries()) {
+    const [own, captured] = [frames, plain.entries[i].frames].map(all => all.map(({ rotations }) => rotations))
+    assert.notDeepEqual(own, captured, name)
+  }
 })
 
 test('pushed far past its legs, the body stays finite and the locomotion gates hold', () => {

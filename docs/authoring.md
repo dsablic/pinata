@@ -123,6 +123,10 @@ images and marks the joints in pixels of each image:
   `capeHemR` at the hem, all four or none, each in at least one view, `L` on the character's own left. Mark the back
   view, which the cape's colours are read from. The import writes the cloth into `motion.json` and `materials.json`. A
   cape in the same colours as the body is cut badly: recolour it for the import, or draw the edges in `skin.json`.
+- A sword, axe or staff becomes a part of its own when its far end is marked: `itemTipR` or `itemTipL`, by the hand
+  that holds it, in every view that shows it. Mark `itemEndR` or `itemEndL` too when it reaches past the hand on the
+  other side, as a haft does. Without them it is cut into the arm, the legs or whatever it crosses, and moves with
+  that.
 - A second import writes a new package: changes made by hand to `rig.json`, `mannequin.json`, `retarget.json` or
   `skin.json` of the first are not carried over.
 - The skin is `"asDrawn": true`: each sprite is kept as it stands in its view, with pivots at its two joints, up to 32

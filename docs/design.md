@@ -2216,6 +2216,18 @@ runs the first step alone: images of one character in, one pixel per art pixel o
   fixed angle and the hem moved half a pixel; with 0.002 it moves 4.5 px in the example knight's walk.
 - The corners are kept behind the torso, or the cloth starts inside the body.
 
+### `item.ts`
+
+- The item is cut by distance from its line, not taken by its colours. Taking only its own colours left pieces of an
+  axe in the air; a few body pixels too many are filled in behind it.
+- A colour that is foreign to the item only makes growth dearer. Off the body nothing competes, so a blade is taken
+  whole whatever its colours.
+- The fist hides the item's grip. Those pixels are filled in, or the end below the fist floats when the item turns.
+- The holding arm is damped and its wrist rolled (`swing.ts`): at the capture's full movement an upright axe leaned
+  29° to 37° and covered the head. The roll is one constant for every item. The other two wrist axes helped the axe or
+  the sword and harmed the other.
+- An axe seen edge-on over a beard is two pixels wide, and the cut takes some beard and coat with it.
+
 ### `cut.ts`
 
 - Every opaque pixel goes to the bone it reaches most cheaply through the art. A step costs more across a change of

@@ -34,6 +34,7 @@ function neckOf (image: Image, [x, y]: Point, partAt: Standing['partAt']): Point
 export type Standing = Source & {
   points: Record<string, Point>
   cape: Record<string, Point>
+  pointsOf: (joints: string[]) => Record<string, Point>
   partAt: (x: number, y: number) => string | undefined
 }
 
@@ -60,7 +61,7 @@ export function standingViews (name: string, targetHeightPx = 48): Standing[] {
     }
     const [points, cape] = [JOINTS, CAPE_JOINTS].map(pointsOf)
     const [neck, top] = [neckOf(image, points.head, partAt), topOver(image, points.head)]
-    return { name: view, image, partAt, cape, points: { ...points, head: neck, headTop: top } }
+    return { name: view, image, partAt, pointsOf, cape, points: { ...points, head: neck, headTop: top } }
   })
 }
 
@@ -147,5 +148,5 @@ export function illustrated ({ name, image, points: small }: Standing, factor = 
   }
   delete points.skull
   delete points.eye
-  return { name, image: out, points, cape: {}, partAt: () => undefined }
+  return { name, image: out, points, cape: {}, pointsOf: () => ({}), partAt: () => undefined }
 }

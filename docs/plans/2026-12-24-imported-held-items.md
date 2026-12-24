@@ -1,8 +1,8 @@
 # Held Items on Imported Characters
 
-A sword or an axe in imported art is cut into the forearm that holds it. It bends the forearm's outline, and where one
-arm hides the other the import copies the near forearm to the far one, item included: the example knight shows two
-swords from the side. One point on the picture should be enough.
+A sword or an axe in imported art is cut into whatever it touches. In the side view of the example knight the blade
+crosses the near leg: it is cut into the shin, copied to the far shin, and two blades swing with the legs. One point
+on the picture should be enough.
 
 ## Design
 
@@ -11,11 +11,15 @@ swords from the side. One point on the picture should be enough.
   `carrying` for that hand.
 - **One side only.** The item belongs to its hand. It is never fitted symmetrically, copied to the other arm, or
   swapped to the other hand in a copied view.
-- **The cut.** One part, `itemR` or `itemL`, from the end (or the hand) to the tip. It takes the pixels along that line
-  and the ones joined to them that lie nearer to it than to the arm. Colour alone cannot decide: a blade is the steel
-  of the armour.
+- **The cut.** One part, `itemR` or `itemL`, from the hand to the tip. It starts from the line between the end and the
+  tip, outside the fist. Growing into a colour that makes up more of the body than of the item, counted over all drawn
+  views, costs four times as much. Colour alone cannot decide: a blade is the steel of the armour.
 - **Carried.** The tip and the end move rigidly with the arm (`carried` in `rig.json`), so the item keeps its length.
-- **Behind and in front.** The item lies over the hand that holds it, and with that arm behind or before the body.
+- **Behind and in front.** The item lies under the forearm and the fist that holds it, and with that arm behind or
+  before the body.
+- **Steady.** The arm that holds it moves at about a third of the capture, and its wrist is rolled 25° so the item
+  hangs as drawn.
+- **Built three-quarter views.** The item is the side view's where that shows it longer than the flat view does.
 - **Without the points** nothing changes.
 
 ## Gates (fixed before building)

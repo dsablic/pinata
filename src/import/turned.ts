@@ -1,6 +1,7 @@
 import { TRANSPARENT_CHAR } from '../formats/skin.ts'
 import type { SkinPart, ViewName } from '../formats/skin.ts'
 import { CAPE } from './cape.ts'
+import { isItem } from './item.ts'
 import { besideOf, keyOf, pointOf } from './hidden.ts'
 import type { Point } from './points.ts'
 import { medianOf } from './samples.ts'
@@ -308,6 +309,8 @@ function bodyOffHead ({ parts, ...drawn }: Drawn, lines: string[]): Drawn {
   return { ...drawn, parts: { ...parts, head: reshaped(parts.head, head) } }
 }
 
+const ITEM_GAIN = 1.1
+
 type View = { view: ViewName, bones: Bones, look: Omit<Look, 'isFront'> }
 
 export function turnedView (front: Drawn, beside: Drawn, { view, bones, look }: View): Made {
@@ -318,11 +321,13 @@ export function turnedView (front: Drawn, beside: Drawn, { view, bones, look }: 
     return [from[b][0] - from[a][0], from[b][1] - from[a][1]]
   }
   const isShown = (part: SkinPart): boolean => part.hidden !== true
+  const lengthIn = ({ joints: at }: Drawn, a: string, b: string): number => Math.hypot(...endOf(at, a, b))
   const parts = Object.entries(flat.parts).map(([name, part]): [string, SkinPart] => {
     const other = side.parts[name]
     if (!isShown(part)) return [name, other]
-    const own = withoutGuessedLines(part, flat.guessed[name], lines)
     const [a, b] = bones[name]
+    if (isItem(name) && isShown(other) && lengthIn(side, a, b) > ITEM_GAIN * lengthIn(flat, a, b)) return [name, other]
+    const own = withoutGuessedLines(part, flat.guessed[name], lines)
     if (WHOLE[name] === undefined) {
       const end = endOf(joints, a, b)
       if (name === CAPE) {

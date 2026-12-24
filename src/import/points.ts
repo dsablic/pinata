@@ -4,6 +4,7 @@ import { checkKnownKeys, isFiniteNumber, isNonEmptyString, isRecord } from '../f
 import type { Validated, ValidationError } from '../formats/validate.ts'
 import { biped } from '../formats/starter.ts'
 import { CAPE_JOINTS, hasCape } from './cape.ts'
+import { ITEM_JOINTS } from './item.ts'
 
 export type Point = [number, number]
 export type MarkedView = { image: string, points: Record<string, Point>, widths?: Record<string, number> }
@@ -16,7 +17,7 @@ const LIMB_JOINTS = ['hip', 'knee', 'ankle', 'toe', 'shoulder', 'elbow', 'wrist'
 export const JOINTS = [
   'pelvis', 'chest', 'head', 'headTop', ...LIMB_JOINTS.flatMap(joint => [`${joint}L`, `${joint}R`])
 ]
-export const KNOWN = [...JOINTS, ...CAPE_JOINTS]
+export const KNOWN = [...JOINTS, ...CAPE_JOINTS, ...ITEM_JOINTS]
 const PARTS = biped().parts.map(({ name }) => name)
 const NEEDED = ['pelvis', 'chest', 'head', 'headTop']
 const HANDS = ['handL', 'handR']
@@ -48,6 +49,11 @@ function validateView (view: string, input: unknown, errors: ValidationError[]):
   }
 }
 
+function tipsNeeded (marked: Record<string, unknown>[]): string[] {
+  const ends = ['L', 'R'].filter(arm => marked.some(points => points[`itemEnd${arm}`] !== undefined))
+  return ends.map(arm => `itemTip${arm}`)
+}
+
 export function validateMarks (input: unknown): Validated<Marks> {
   if (!isRecord(input)) return { errors: [{ path: '', message: 'expected a JSON object' }] }
   const errors: ValidationError[] = []
@@ -73,7 +79,7 @@ export function validateMarks (input: unknown): Validated<Marks> {
   checkKnownKeys(views, VIEWS, 'views', errors)
   for (const [view, marked] of Object.entries(views)) validateView(view, marked, errors)
   const marked = Object.values(views).flatMap(view => isRecord(view) && isRecord(view.points) ? [view.points] : [])
-  for (const joint of hasCape(marked) ? KNOWN : JOINTS) {
+  for (const joint of [...JOINTS, ...(hasCape(marked) ? CAPE_JOINTS : []), ...tipsNeeded(marked)]) {
     if (marked.some(points => points[joint] !== undefined)) continue
     errors.push({ path: 'views', message: `joint '${joint}' is marked in no view; mark it in at least one` })
   }

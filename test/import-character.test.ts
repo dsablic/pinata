@@ -26,6 +26,7 @@ import type { Painting } from '../src/page/sprite.ts'
 import { encodePng } from '../src/png/encode.ts'
 import { soleDrop } from '../src/style/feet.ts'
 import { project } from '../src/raster/camera.ts'
+import { distanceToSegment } from '../src/import/samples.ts'
 import { turnedView } from '../src/import/turned.ts'
 import type { Drawn } from '../src/import/turned.ts'
 import { takeOf } from '../src/export/record.ts'
@@ -1189,30 +1190,33 @@ test('the points file asks for a floor shadow to be cleared, and the marked feet
 const CAPED = CARDINAL.map(view => ({ ...view, points: { ...view.points, ...view.cape } }))
 const CAPE_IMPORT = importCharacter(marksOf(CAPED), CAPED)
 
-function capeShares (view: Standing, { look }: Imported): { cape: number, body: number } {
+type Shares = { own: number, body: number }
+
+function sharesOf (name: string, isPart: RegExp, view: Standing, { look }: Imported): Shares {
   const { parts, joints } = look.skin.skin.views![view.name as ViewName]
-  const { rows = [], pivotA = [0, 0] } = parts.cape
-  const from = sub([...joints!.capeTop, 0] as Vec3, [...pivotA, 0] as Vec3)
+  const { rows = [], pivotA = [0, 0] } = parts[name]
+  const { a } = look.skin.mannequin.parts.find(part => part.name === name) as { a: string }
+  const from = sub([...joints![a], 0] as Vec3, [...pivotA, 0] as Vec3)
   const sole = joints!.ankleR[1] - view.points.ankleR[1]
   const isCut = (x: number, y: number): boolean => {
     return ![undefined, '.'].includes(rows[y + sole - from[1]]?.[x - view.points.pelvis[0] - from[0]])
   }
-  const counts = { cape: [0, 0], body: [0, 0] }
+  const counts = { own: [0, 0], body: [0, 0] }
   for (let i = 0; i < view.image.width * view.image.height; i++) {
     const [x, y] = [i % view.image.width, Math.floor(i / view.image.width)]
     const part = view.partAt(x, y)
     if (part === undefined) continue
-    const count = counts[part.startsWith('cape') ? 'cape' : 'body']
+    const count = counts[isPart.test(part) ? 'own' : 'body']
     count[0]++
     if (isCut(x, y)) count[1]++
   }
-  return { cape: counts.cape[1] / counts.cape[0], body: counts.body[1] / counts.body[0] }
+  return { own: counts.own[1] / counts.own[0], body: counts.body[1] / counts.body[0] }
 }
 
 test('a marked cape is cut from the side and the back, and every view stands as drawn', () => {
   for (const view of CAPED.filter(({ name }) => name !== 'front')) {
-    const { cape, body } = capeShares(view, CAPE_IMPORT)
-    assert.ok(cape >= 0.9 && body <= 0.35, `${view.name}: ${cape} of the cape, ${body} of the body`)
+    const { own, body } = sharesOf('cape', /^cape/, view, CAPE_IMPORT)
+    assert.ok(own >= 0.9 && body <= 0.35, `${view.name}: ${own} of the cape, ${body} of the body`)
   }
   for (const { view, changed } of CAPE_IMPORT.roundTrip) assert.ok(changed <= MOST_CHANGED, `${view}: ${changed}`)
 })
@@ -1339,6 +1343,102 @@ test('hands hanging over the edges of a cape stay with the arms', () => {
   const key = Object.entries(palette).find(([, rgb]) => rgb === '#f9d5ba')![0]
   const inCape = [...views!.back.parts.cape.rows!.join('')].filter(one => one === key).length
   assert.equal(inCape, 0)
+})
+
+const TIPS = { knight: { itemTipR: 'swordTip' }, dwarf: { itemTipR: 'axeTop', itemEndR: 'axeBottom' } }
+
+function holding (name: keyof typeof TIPS): Standing[] {
+  return cardinal(standingViews(name)).map(view => {
+    const at = view.pointsOf(Object.values(TIPS[name]))
+    const marked = Object.entries(TIPS[name]).map(([point, joint]) => [point, at[joint]])
+    return { ...view, points: { ...view.points, ...Object.fromEntries(marked) } }
+  })
+}
+
+const HOLDING = { knight: holding('knight'), dwarf: holding('dwarf') }
+const HELD = {
+  knight: importCharacter(marksOf(HOLDING.knight), HOLDING.knight),
+  dwarf: importCharacter(marksOf(HOLDING.dwarf), HOLDING.dwarf)
+}
+
+function reachOf ({ rows = [], pivotA = [0, 0], pivotB = pivotA }: SkinPart): number {
+  const beyond = rows.flatMap((row, y) => [...row].flatMap((key, x) => {
+    return key === '.' ? [] : [distanceToSegment([x, y, 0], [...pivotA, 0], [...pivotB, 0])]
+  }))
+  return Math.max(0, ...beyond)
+}
+
+test('no leg takes the blade that crosses it', () => {
+  const plain = importCharacter(marksOf(CARDINAL), CARDINAL)
+  const [held, cut] = [HELD.knight, plain].map(({ look }) => {
+    const { parts } = look.skin.skin.views!.side
+    return Math.max(...['shinL', 'shinR'].map(shin => reachOf(parts[shin])))
+  })
+  assert.ok(cut > 10, `unmarked, a shin reaches only ${cut} px`)
+  assert.ok(held <= 7, `a shin reaches ${held} px`)
+})
+
+test('every view shows a held item', () => {
+  for (const [name, { look }] of Object.entries(HELD)) {
+    for (const [view, { parts }] of Object.entries(look.skin.skin.views!)) {
+      assert.ok(inkOf(parts.itemR) > 0, `${name} ${view}: no item`)
+    }
+  }
+})
+
+test('a held item is cut whole from the front and the back, with little of the body and under the fist', () => {
+  const parts = { knight: /^sword$/, dwarf: /^(blade|handle)$/ }
+  for (const name of ['knight', 'dwarf'] as const) {
+    for (const view of HOLDING[name].filter(({ name }) => name !== 'side')) {
+      const { own, body } = sharesOf('itemR', parts[name], view, HELD[name])
+      assert.ok(own >= 0.9 && body <= 0.06, `${name} ${view.name}: ${own} of the item, ${body} of the body`)
+      const { itemR, forearmR } = HELD[name].look.skin.skin.views![view.name as ViewName].parts
+      assert.ok(itemR.layer! < forearmR.layer!)
+    }
+  }
+})
+
+test('a view with a held item stands as drawn', () => {
+  for (const { roundTrip } of Object.values(HELD)) {
+    for (const { view, changed } of roundTrip) assert.ok(changed <= MOST_CHANGED, `${view}: ${changed}`)
+  }
+})
+
+test('the fist leaves no gap in the item it covers', () => {
+  const { rows = [] } = HELD.dwarf.look.skin.skin.views!.side.parts.itemR
+  const empty = rows.filter(row => /^\.*$/.test(row)).length
+  assert.equal(empty, 0)
+})
+
+test('a held item keeps its length and stays near the angle it is drawn at', () => {
+  for (const [name, views] of Object.entries(HOLDING)) {
+    const { joints } = HELD[name as keyof typeof TIPS].look.skin.mannequin
+    const rest = sub(joints.itemTipR, joints.handR)
+    inFolder(marksOf(views), views, dir => {
+      importedInto(dir, 'points.json', 'held')
+      for (const { joints: now, yaw } of takeOf(subjectFor(join(dir, 'held')), 'walk').frames) {
+        const at = sub(now.itemTipR, now.handR)
+        const drawn = turnToWorld(rest, yaw)
+        const [size, whole] = [Math.hypot(...at), Math.hypot(...rest)]
+        assert.ok(Math.abs(size / whole - 1) <= 0.01, `${name}: ${size} of ${whole}`)
+        const cos = at.reduce((sum, v, k) => sum + v * drawn[k], 0) / size / whole
+        const off = Math.acos(Math.min(1, cos)) * 180 / Math.PI
+        assert.ok(off <= 28, `${name}: ${off} degrees off`)
+      }
+    })
+  }
+})
+
+test('a three-quarter view takes the item from the view that shows it longest', () => {
+  const { views } = HELD.knight.look.skin.skin
+  const [built, side] = [views!.backSide, views!.side].map(({ parts }) => inkOf(parts.itemR))
+  assert.ok(built >= 0.9 * side, `${built} of ${side}`)
+})
+
+test('the other end of an item needs its tip', () => {
+  const marks = marksOf(HOLDING.dwarf)
+  for (const view of Object.values(marks.views)) delete view.points.itemTipR
+  assert.match(validateMarks(marks).errors.map(({ message }) => message).join(), /'itemTipR' is marked in no view/)
 })
 
 test('a cape needs all four corners', () => {

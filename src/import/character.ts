@@ -34,6 +34,8 @@ import { coloursIn, okLab, paletteOf } from './palette.ts'
 import { KNOWN } from './points.ts'
 import type { Marks, MarkedView, Point } from './points.ts'
 import { medianOf } from './samples.ts'
+import { holdingArms, itemColours, withItemSeeds } from './item.ts'
+import type { ItemColours } from './item.ts'
 import { carries, swingStyle } from './swing.ts'
 import type { Arm } from './swing.ts'
 import { heldTogether, turnedFrom, turnedView } from './turned.ts'
@@ -162,7 +164,7 @@ function linesOf (arts: Art[], letters: Map<number, string>): string[] {
 }
 
 type CutView = Drawn & { hidden: Hidden[], carrying: Arm[], pixels: Record<string, Pixels> }
-type Cutting = { joints: Joints, letters: Map<number, string>, cape: CapeLook, front?: CutView }
+type Cutting = { joints: Joints, letters: Map<number, string>, cape: CapeLook, items: ItemColours, front?: CutView }
 
 function fittedPoints (view: ViewName, { placed }: Art, joints: Joints): Record<string, Point> {
   const { points, centre, ground } = placed
@@ -188,17 +190,30 @@ function refuseLostCape (cuts: Map<ViewName, CutView>): void {
     'its outline or on the body, or give a back view')
 }
 
-function cutView (view: ViewName, art: Art, { joints, letters, cape, front }: Cutting): CutView {
-  const { image, placed: { centre, ground }, widths, tall } = art
+function bonesIn (view: ViewName, art: Art, joints: Joints): Bone[] {
+  const bones = bonesOf(bodyOf(joints).parts, fittedPoints(view, art, joints), art.widths)
+  return nearFirst(bones.sort((a, b) => layerOf(a.name, view) - layerOf(b.name, view)), view)
+}
+
+function itemsIn (arts: Map<ViewName, Art>, joints: Joints): ItemColours {
+  const shown = [...arts].map(([view, art]) => {
+    const bones = withItemSeeds(bonesIn(view, art, joints), fittedPoints(view, art, joints), art.tall)
+    return { image: art.image, bones: bones.filter(({ name }) => name !== CAPE) }
+  })
+  return itemColours(holdingArms([joints]).length === 0 ? [] : shown, holdingArms([joints]))
+}
+
+function cutView (view: ViewName, art: Art, { joints, letters, cape, items, front }: Cutting): CutView {
+  const { image, placed: { centre, ground }, tall } = art
   const fitted = fittedPoints(view, art, joints)
   const { parts } = bodyOf(joints)
-  const all = bonesOf(parts, fitted, widths).sort((a, b) => layerOf(a.name, view) - layerOf(b.name, view))
   const keys = Array.from({ length: image.width * image.height }, (_, i) => {
     return keyOf(i % image.width - centre, Math.floor(i / image.width) - ground)
   })
   const colours = new Map(keys.map((key, i) => [key, getPixel(image, i % image.width, Math.floor(i / image.width))]))
   const local = (p: Point): Point => [p[0] - centre, p[1] - ground]
-  const bones = withCape(nearFirst(all, view), image, fitted, view, cape, tall)
+  const held = withItemSeeds(bonesIn(view, art, joints), fitted, tall, items)
+  const bones = withCape(held, image, fitted, view, cape, tall)
   const placed = bones.map(bone => {
     return { ...bone, a: local(bone.a), b: local(bone.b), ...(bone.area ? { area: bone.area.map(local) } : {}) }
   })
@@ -447,17 +462,21 @@ function assembled (marks: Marks, { normalised, conversion }: Sized, turnable: V
   const letters = new Map(normalised.palette.map((rgb, i) => [rgb, KEYS[i]]))
   const isCaped = joints.capeTopL !== undefined
   const cape = capeLook(arts, joints)
+  const items = itemsIn(arts, joints)
   const cuts = new Map<ViewName, CutView>()
   for (const [view, art] of arts) {
     const front = isCaped && view === 'back' ? cuts.get('front') : undefined
-    cuts.set(view, cutView(view, art, { joints, letters, cape, front }))
+    cuts.set(view, cutView(view, art, { joints, letters, cape, items, front }))
   }
   refuseLostCape(cuts)
   const flat = [...cuts].filter(([view]) => view === 'front' || view === 'back').map(([, cut]) => cut)
+  const holding = holdingArms([joints])
   const carrying = SIDES.filter(arm => {
+    if (holding.includes(arm)) return true
     return marks.carrying?.includes(`hand${arm}`) ?? flat.some(cut => cut.carrying.includes(arm))
   })
-  const files = fittedPackage(marks.name, joints, radii, swingStyle(SIDES.filter(arm => !carrying.includes(arm))))
+  const free = SIDES.filter(arm => !carrying.includes(arm))
+  const files = fittedPackage(marks.name, joints, radii, swingStyle(free, holding))
   const missing = VIEWS.filter(view => !arts.has(view))
   const lines = linesOf([...arts.values()], letters)
   const turned: Imported['turned'] = Object.fromEntries(missing.flatMap(view => {

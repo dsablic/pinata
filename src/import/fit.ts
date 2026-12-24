@@ -9,6 +9,7 @@ import { project } from '../raster/camera.ts'
 import { counterpart } from '../style/views.ts'
 import { turnToWorld } from '../world/yaw.ts'
 import { behindBody, bodyOf, CAPE, capeFiles, hasCape, withMiddles } from './cape.ts'
+import { ITEM_JOINTS } from './item.ts'
 import type { Point } from './points.ts'
 import type { Styled } from './swing.ts'
 
@@ -89,6 +90,7 @@ export function swappedSides (view: ViewName, points: Record<string, Point>): st
 
 function symmetric (joints: Joints): Joints {
   return Object.fromEntries(Object.entries(joints).map(([joint, at]) => {
+    if (ITEM_JOINTS.includes(joint)) return [joint, at.map(v => Math.round(v * PRECISION) / PRECISION) as Vec3]
     const other = joints[counterpart(joint)]
     const across = joint === counterpart(joint) ? 0 : (at[0] - other[0]) / 2
     const mean = [across, (at[1] + other[1]) / 2, (at[2] + other[2]) / 2]

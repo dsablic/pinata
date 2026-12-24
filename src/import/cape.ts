@@ -9,6 +9,7 @@ import { length, sub } from '../math/vec.ts'
 import { bonesOf, line } from './cut.ts'
 import type { Bone } from './cut.ts'
 import { lineOf } from './hidden.ts'
+import { withItems } from './item.ts'
 import { okLab } from './palette.ts'
 import type { Point } from './points.ts'
 
@@ -45,7 +46,7 @@ export function hasCape (points: Record<string, unknown>[]): boolean {
 }
 
 export function bodyOf (joints: Record<string, unknown>): Body {
-  const body = biped()
+  const body = withItems(biped(), joints)
   if (!hasCape([joints])) return body
   const sized = { radiusA: RADIUS, radiusB: RADIUS, material: 'body', allowThin: true }
   const cape: Part = { name: CAPE, shape: 'capsule', a: 'capeTop', b: 'capeHem', ...sized }

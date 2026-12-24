@@ -10,7 +10,7 @@ export type Body = {
   joints: Joints
   parts: Part[]
   legs: Array<{ tag: string, side: 'left' | 'right' }>
-  arms: Array<{ tag: string, side: 'left' | 'right', joints: string[] }>
+  arms: Array<{ tag: string, side: 'left' | 'right', joints: string[], carried?: string[] }>
   appendages: Array<{ name: string, joints: string[] }>
   upperBody: string[]
   legLength: number
@@ -203,7 +203,7 @@ export function packageOf (name: TemplateName, body: Body, title: string, made: 
     ...body.legs.map(({ tag, side }) => {
       return { kind: 'leg', name: `leg${tag}`, side, joints: ['hip', 'knee', 'ankle', 'toe'].map(n => `${n}${tag}`) }
     }),
-    ...body.arms.map(({ tag, side, joints }) => ({ kind: 'arm', name: `arm${tag}`, side, joints })),
+    ...body.arms.map(({ tag, ...arm }) => ({ kind: 'arm', name: `arm${tag}`, ...arm })),
     ...body.appendages.map(({ name, joints }) => ({ kind: 'appendage', name, joints, stiffness: 0.4, damping: 0.3 }))
   ]
   const gait = { ...gaitOf(template, body.legLength), ...body.tunedGait }

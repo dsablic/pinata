@@ -3,6 +3,7 @@ import { TRANSPARENT } from '../image.ts'
 import { counterpart } from '../style/views.ts'
 import { layerOf } from './cut.ts'
 import type { Bone, Owned } from './cut.ts'
+import { isItem } from './item.ts'
 import { okLab } from './palette.ts'
 import type { Point } from './points.ts'
 
@@ -102,7 +103,8 @@ export function fillHidden (
     const candidates = WHOLE.includes(name) ? rowSpans(own) : around
     for (const at of candidates) {
       const key = keyOf(...at)
-      if (isCovered(key) && !invented.has(key)) invented.set(key, nearestColour(own, inside, at))
+      const isFree = isItem(name) ? !own.has(key) : isCovered(key)
+      if (isFree && !invented.has(key)) invented.set(key, nearestColour(own, inside, at))
     }
     const colourAt = (key: string): number | undefined => own.get(key) ?? invented.get(key)
     const buried = [...invented].filter(([key, rgb]) => {

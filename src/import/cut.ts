@@ -15,10 +15,12 @@ export type Bone = {
   width: number
   start?: number
   seeds?: Point[]
+  colours?: number[]
   area?: Point[]
 }
 
 const EDGE_COST = 8
+const FOREIGN_COST = 4
 const FAR_START = 0.5
 const DIAGONAL = Math.SQRT2
 const THREAD_ROUNDS = 8
@@ -178,7 +180,9 @@ export function cutParts (image: Image, bones: Bone[]): Owned {
         const to = (y + dy) * width + x + dx
         const there = okLab(colour)
         const change = Math.hypot(here[0] - there[0], here[1] - there[1], here[2] - there[2])
-        const step = (dx !== 0 && dy !== 0 ? DIAGONAL : 1) * (1 + EDGE_COST * change) / bones[owner[at]].width
+        const { width: reach, colours } = bones[owner[at]]
+        const foreign = colours === undefined || colours.includes(colour) ? 1 : FOREIGN_COST
+        const step = (dx !== 0 && dy !== 0 ? DIAGONAL : 1) * foreign * (1 + EDGE_COST * change) / reach
         if (cost[at] + step >= cost[to]) continue
         cost[to] = cost[at] + step
         owner[to] = owner[at]
@@ -197,7 +201,7 @@ export function cutParts (image: Image, bones: Bone[]): Owned {
   return owned
 }
 
-const LAYERS: Record<string, number> = { shin: -1, foot: -2, thigh: 0, forearm: 1, upperArm: 0 }
+const LAYERS: Record<string, number> = { item: 0, shin: -1, foot: -2, thigh: 0, forearm: 1, upperArm: 0 }
 const CAPE_LAYERS: Record<ViewName, number> = { front: -60, frontSide: -60, side: -5, backSide: 3, back: 3 }
 const NEAR_IN: Record<ViewName, 'L' | 'R' | undefined> = {
   front: undefined, frontSide: 'R', side: 'R', backSide: 'R', back: undefined
@@ -210,7 +214,7 @@ export function layerOf (part: string, view: ViewName): number {
   const side = part.slice(-1)
   const base = LAYERS[part.slice(0, -1)] ?? 0
   const near = NEAR_IN[view] === undefined || side === NEAR_IN[view]
-  const arm = /Arm|arm/.test(part)
+  const arm = /Arm|arm|item/.test(part)
   return base + (arm ? (near ? NEAR_ARM_LAYER : NEAR_ARM_LAYER - ARM_LAYERS) : near ? -10 : -20)
 }
 

@@ -148,6 +148,7 @@ Batches B and C, on the two LPC characters unless named, three judges, controls 
 - Both agents lowered the arm swing by hand, because an idle hand came up to the face. The wide swing applies to
   walks, runs and turns only ([arm swing](2026-12-24-imported-arm-swing.md)).
 - In side walks the two legs share their shades and merge as they pass, which hand animation avoids with a darker far
-  leg. Built and [not in the tool](2026-12-24-far-limbs.md): judges did not prefer it often enough.
+  leg. Built and [not in the tool](2026-12-24-far-limbs.md): the owner prefers the walks
+  without it.
 - A front three-quarter view built from the drawn ones is often read as the front. Pointing its feet the way it faces
   did not change that ([turned views](2026-12-23-turned-views.md)).

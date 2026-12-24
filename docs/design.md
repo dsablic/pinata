@@ -2038,6 +2038,10 @@ runs the first step alone: images of one character in, one pixel per art pixel o
   colours of another, and a clean view's exact colour wins over a noisy mean.
 - A cluster takes its most common colour when one stands out, so clean art keeps its exact colours; otherwise the
   mean. Two colours of the art closer than the noise come back as one.
+- Art that is converted has its hue differences weighted three times (`HUE_WEIGHT`) in the merges and in the choice of
+  the nearest colour. A muted painting spans far more lightness than hue: with even weights all 16 colours went to
+  shades, and an ogre's green skin and brown kilt became one khaki. The owner chose 3 by eye: 2 hardly helps, and 4
+  tints greys. Pixel art kept as it is has even weights, so its colours stay the art's own.
 
 ### `normalise.ts`
 

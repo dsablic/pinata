@@ -42,8 +42,8 @@ export function okLab (rgb: number): Lab {
   ]
 }
 
-function distance (a: Lab, b: Lab): number {
-  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+function distance (a: Lab, b: Lab, hue: number): number {
+  return Math.hypot(a[0] - b[0], hue * (a[1] - b[1]), hue * (a[2] - b[2]))
 }
 
 function singleOf (rgb: number, weight: number, same = 0): Cluster {
@@ -73,8 +73,8 @@ function leaders (counts: Map<number, number>, reach: number): Cluster[] {
   return found
 }
 
-function wardCost (a: Cluster, b: Cluster): number {
-  return distance(a.lab, b.lab) * Math.sqrt(a.weight * b.weight / (a.weight + b.weight))
+function wardCost (a: Cluster, b: Cluster, hue: number): number {
+  return distance(a.lab, b.lab, hue) * Math.sqrt(a.weight * b.weight / (a.weight + b.weight))
 }
 
 function mergeClosest (clusters: Cluster[], costOf: (a: Cluster, b: Cluster) => number): boolean {
@@ -146,7 +146,7 @@ function pooled (views: Colours[]): Colours {
   return { counts, same: Math.max(0, ...views.map(view => view.same)) }
 }
 
-export function paletteOf (views: Colours[], limit: number): Palette {
+export function paletteOf (views: Colours[], limit: number, hue = 1): Palette {
   const clean = pooled(views.filter(view => view.same === 0))
   const noisy = pooled(views.filter(view => view.same > 0))
   const clusters: Cluster[] = []
@@ -159,7 +159,7 @@ export function paletteOf (views: Colours[], limit: number): Palette {
   }
   while (mergeClosest(clusters, withinNoise));
   const found = clusters.length
-  while (clusters.length > limit) mergeClosest(clusters, wardCost)
+  while (clusters.length > limit) mergeClosest(clusters, (a, b) => wardCost(a, b, hue))
   const colours = [...new Set(clusters.sort((a, b) => b.weight - a.weight).map(colourOf))]
   const labs = colours.map(okLab)
   const known = new Map<number, number>()
@@ -167,7 +167,7 @@ export function paletteOf (views: Colours[], limit: number): Palette {
     const seen = known.get(rgb)
     if (seen !== undefined) return seen
     const lab = okLab(rgb)
-    const at = labs.reduce((best, l, i) => distance(l, lab) < distance(labs[best], lab) ? i : best, 0)
+    const at = labs.reduce((best, l, i) => distance(l, lab, hue) < distance(labs[best], lab, hue) ? i : best, 0)
     known.set(rgb, colours[at])
     return colours[at]
   }

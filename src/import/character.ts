@@ -19,7 +19,7 @@ import { bonesOf, cutParts, layerOf, nearFirst, widthsOf } from './cut.ts'
 import { figuresOf } from './figures.ts'
 import { facingOf, fitJoints, fittedPackage, groundUnder, restPixel, swappedSides, worstHeight, yawOf } from './fit.ts'
 import type { Joints, Placed, Views } from './fit.ts'
-import { LINE_LIGHTNESS, recoloured } from './convert.ts'
+import { HUE_WEIGHT, LINE_LIGHTNESS, recoloured } from './convert.ts'
 import { conversionOf, DEFAULT_HEIGHT } from './conversion.ts'
 import type { Conversion } from './conversion.ts'
 import { guideOf, onDrawn } from './guides.ts'
@@ -346,7 +346,8 @@ function sized (marks: Marks, normalised: Normalised): { normalised: Normalised,
   })
   const { views: made, conversion } = conversionOf(subjects, height)
   const views = normalised.views.map(view => made.find(({ name }) => name === view.name) ?? view)
-  const colours = paletteOf(views.map(({ image }) => ({ counts: coloursIn(image), same: 0 })), MAX_DRAWN_COLOURS)
+  const counts = views.map(({ image }) => ({ counts: coloursIn(image), same: 0 }))
+  const colours = paletteOf(counts, MAX_DRAWN_COLOURS, HUE_WEIGHT)
   const shared = views.map(view => ({ ...view, image: recoloured(view.image, colours.nearest) }))
   return {
     normalised: { views: shared, palette: colours.colours, coloursFound: colours.found, height },

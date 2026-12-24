@@ -16,6 +16,7 @@ type Votes = Map<number, number>
 const LEAST_COVER = 0.5
 const ROUNDING = 1e-6
 const CONTRAST_PULL = 3
+export const HUE_WEIGHT = 3
 export const LINE_LIGHTNESS = 0.4
 const LINED_SHARE = 0.7
 const OUTLINE_DEPTH = 0.45
@@ -231,7 +232,7 @@ function gathered (counts: Votes): Votes {
 
 export function convert (figures: Figure[], height: number, colours: number): Converted[] {
   const counts = figures.map(({ image }) => ({ counts: gathered(coloursIn(image)), same: SOURCE_NOISE }))
-  const palette = paletteOf(counts, colours - 1)
+  const palette = paletteOf(counts, colours - 1, HUE_WEIGHT)
   const flat = figures.map(figure => ({ ...figure, image: recoloured(figure.image, palette.nearest) }))
   const own = ownOutline(flat)
   const darkest = palette.colours.reduce((a, b) => lightnessOf(b) < lightnessOf(a) ? b : a)

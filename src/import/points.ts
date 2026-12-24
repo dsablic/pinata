@@ -7,7 +7,8 @@ import { biped } from '../formats/starter.ts'
 export type Point = [number, number]
 export type MarkedView = { image: string, points: Record<string, Point>, widths?: Record<string, number> }
 export type Marks = {
-  name: string, height?: number, carrying?: string[], views: Partial<Record<ViewName, MarkedView>>
+  name: string, height?: number, carrying?: string[], clearShadow?: boolean,
+  views: Partial<Record<ViewName, MarkedView>>
 }
 
 const LIMB_JOINTS = ['hip', 'knee', 'ankle', 'toe', 'shoulder', 'elbow', 'wrist', 'hand']
@@ -48,7 +49,7 @@ function validateView (view: string, input: unknown, errors: ValidationError[]):
 export function validateMarks (input: unknown): Validated<Marks> {
   if (!isRecord(input)) return { errors: [{ path: '', message: 'expected a JSON object' }] }
   const errors: ValidationError[] = []
-  checkKnownKeys(input, ['name', 'height', 'carrying', 'views'], '', errors)
+  checkKnownKeys(input, ['name', 'height', 'carrying', 'clearShadow', 'views'], '', errors)
   if (!isNonEmptyString(input.name)) errors.push({ path: 'name', message: 'expected a non-empty string' })
   const { height } = input
   const fits = Number.isInteger(height) && Number(height) >= LEAST_HEIGHT && Number(height) <= MAX_SPRITE_SIZE
@@ -58,6 +59,9 @@ export function validateMarks (input: unknown): Validated<Marks> {
   const { carrying } = input
   if (carrying !== undefined && !(Array.isArray(carrying) && carrying.every(hand => HANDS.includes(hand)))) {
     errors.push({ path: 'carrying', message: 'expected the hands that carry something: ["handR"], or [] for none' })
+  }
+  if (input.clearShadow !== undefined && typeof input.clearShadow !== 'boolean') {
+    errors.push({ path: 'clearShadow', message: 'expected true to cut off a soft shadow under the feet, or false' })
   }
   if (!isRecord(input.views) || Object.keys(input.views).length === 0) {
     errors.push({ path: 'views', message: `expected at least one view: { "front": ${FORM} }` })

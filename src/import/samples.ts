@@ -31,6 +31,11 @@ export function unpacked (rgb: number): Rgb {
 
 const QUARTILE_OF_NOISE = 1.56
 
+export function noiseFrom (steps: number[]): number {
+  steps.sort((a, b) => a - b)
+  return (steps[Math.floor(steps.length / 4)] ?? 0) / QUARTILE_OF_NOISE
+}
+
 export function noiseOf (image: Image): number {
   const steps: number[] = []
   for (let y = 0; y < image.height; y++) {
@@ -39,8 +44,7 @@ export function noiseOf (image: Image): number {
       steps.push(hypotOf(rgbAt(image, x, y), rgbAt(image, x - 1, y)))
     }
   }
-  steps.sort((a, b) => a - b)
-  return (steps[Math.floor(steps.length / 4)] ?? 0) / QUARTILE_OF_NOISE
+  return noiseFrom(steps)
 }
 
 export function distanceToSegment (c: Rgb, a: Rgb, b: Rgb): number {

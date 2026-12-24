@@ -90,8 +90,11 @@ images and marks the joints in pixels of each image:
 - Pixel art of up to 64 art pixels is kept as it is; it may be enlarged, blurred or on a plain background. Anything else
   (an illustration, a render, taller pixel art) is converted to pixel art 48 px tall with up to 16 colours and an
   outline. `"height"` beside `"name"` in the points file sets another height, 16 to 64.
-- A backdrop may fade gently and carry a soft floor shadow that reaches the edge of the picture; both are cut off. Other
-  shadows (on a flat or transparent background) are kept as part of the character: erase them first.
+- A backdrop that fades gently is cut off with its shadow. On a flat backdrop a soft floor shadow is kept, with a
+  `note` line when one seems to be there: look, and if it is a shadow, set `"clearShadow": true` beside `"name"` in
+  the points file. It applies to every view. Mark the ankles and toes on the shoes themselves, which guards shoes of
+  the shadow's own shade, and look at the feet afterwards. Shadows with a sharp edge or on a transparent background
+  are part of the character: erase them first.
 - Art whose colours match its backdrop (a white costume on white) needs a transparent background: the importer cannot
   tell a white leg from a gap that shows the backdrop.
 - After a conversion, look at `inputs/comparison.png` (the character at the chosen height, 48 and 64 px) and clean the

@@ -1,11 +1,12 @@
 import { createImage } from '../image.ts'
 import type { Image } from '../image.ts'
-import { borderRuns, followedBackdrop, isUneven } from './backdrop.ts'
+import { borderRuns, clearFloorShadow, followedBackdrop, isUneven } from './backdrop.ts'
+import type { Floor, FloorShadow } from './backdrop.ts'
 import { distanceToSegment, hypotOf, medianOf, rgbAt } from './samples.ts'
 import type { Rgb } from './samples.ts'
 
 export type Background = 'transparent' | 'plain' | 'uneven' | 'checkered' | 'none'
-export type Cut = { image: Image, background: Background, enclosed: number, kept: boolean }
+export type Cut = { image: Image, background: Background, enclosed: number, kept: boolean, shadow: FloorShadow }
 
 const OPAQUE = 128
 const SAME_BORDER = 36
@@ -77,22 +78,23 @@ function cleared (image: Image, isClear: (index: number) => boolean): Image {
   return out
 }
 
-export function cutBackground (image: Image): Cut {
+export function cutBackground (image: Image, floor: Floor = { clear: false, feet: [] }): Cut {
   const { width, height, data } = image
   const total = width * height
   let clear = 0
   for (let i = 0; i < total; i++) if (data[i * 4 + 3] < OPAQUE) clear++
   if (clear > 0) {
-    return { image: cleared(image, i => data[i * 4 + 3] < OPAQUE), background: 'transparent', enclosed: 0, kept: false }
+    const own = cleared(image, i => data[i * 4 + 3] < OPAQUE)
+    return { image: own, background: 'transparent', enclosed: 0, kept: false, shadow: 'none' }
   }
   const tones = borderTones(image)
   if (tones.reduce((sum, tone) => sum + tone.share, 0) < LEAST_BORDER_SHARE) {
-    return { image: cleared(image, () => false), background: 'none', enclosed: 0, kept: false }
+    return { image: cleared(image, () => false), background: 'none', enclosed: 0, kept: false, shadow: 'none' }
   }
   const [first, second = first] = tones
   if (tones.length === 1 && isUneven(image, first.colour)) {
     const { taken, enclosed, kept } = followedBackdrop(image, first.colour, LEAST_ENCLOSED_SHARE * total)
-    return { image: cleared(image, i => taken[i] === 1), background: 'uneven', enclosed, kept }
+    return { image: cleared(image, i => taken[i] === 1), background: 'uneven', enclosed, kept, shadow: 'none' }
   }
   const reach = Math.max(LEAST_REACH, NOISE_REACH * Math.max(first.spread, second.spread))
   const candidate = new Uint8Array(total)
@@ -104,6 +106,7 @@ export function cutBackground (image: Image): Cut {
   }
   const taken = new Uint8Array(total)
   fill(candidate, width, borderRuns(image).flat(), taken)
+  const shadow = tones.length === 1 ? clearFloorShadow(image, first.colour, taken, floor) : 'none'
   const seen = Uint8Array.from(taken)
   const isKey = tones.length === 1 && Math.max(...first.colour) - Math.min(...first.colour) >= LEAST_KEY_CHROMA
   const least = isKey ? 1 : LEAST_ENCLOSED_SHARE * total
@@ -127,5 +130,5 @@ export function cutBackground (image: Image): Cut {
     enclosed++
   }
   const background = tones.length === 1 ? 'plain' : 'checkered'
-  return { image: cleared(image, i => taken[i] === 1), background, enclosed, kept }
+  return { image: cleared(image, i => taken[i] === 1), background, enclosed, kept, shadow }
 }

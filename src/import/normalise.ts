@@ -1,6 +1,7 @@
 import { createImage, getPixel, setPixel, TRANSPARENT } from '../image.ts'
 import type { Image } from '../image.ts'
 import { MAX_COLOURS } from '../formats/skin.ts'
+import type { Floor } from './backdrop.ts'
 import { cutBackground } from './background.ts'
 import type { Background } from './background.ts'
 import { recoloured } from './convert.ts'
@@ -12,7 +13,7 @@ import { coloursIn, paletteOf } from './palette.ts'
 import { isClear, medianOf, noiseOf, packed, rgbAt } from './samples.ts'
 import type { Rgb } from './samples.ts'
 
-export type Source = { name: string, image: Image }
+export type Source = { name: string, image: Image, floor?: Floor }
 export type ViewKind = 'sprite' | 'upscaled' | 'no grid' | 'converted'
 export type NormalisedView = {
   name: string
@@ -49,6 +50,13 @@ const MOST_STRAY = 2
 const LEAST_VOTERS = 3
 const LEAST_FIGURE_SHARE = 0.25
 
+const SHADOW_NOTES = {
+  seen: 'a soft shadow seems to lie under the feet; if so, import with "clearShadow": true in the points file',
+  cleared: 'the floor shadow was cleared; look at the feet',
+  kept: 'part of the floor shadow covers a marked foot and was kept; look at the feet, or erase it from the picture',
+  missed: 'no soft floor shadow was found to clear'
+}
+
 type Read = {
   source: Source
   cut: ReturnType<typeof cutBackground>
@@ -59,7 +67,7 @@ type Read = {
 }
 
 function read (source: Source): Read {
-  const cut = cutBackground(source.image)
+  const cut = cutBackground(source.image, source.floor)
   const figures = figuresOf(cut.image)
   if (figures.tall === 0) throw new Error(`${source.name}: nothing is left once the background is removed`)
   return {
@@ -166,8 +174,9 @@ function problemsOf ({ view, kind, faint }: Draft, height: number, others: numbe
 }
 
 function notesOf ({ view, strays }: Draft, detached: number): string[] {
-  const { enclosed } = view.cut
+  const { enclosed, shadow } = view.cut
   return [
+    ...(shadow === 'none' ? [] : [SHADOW_NOTES[shadow]]),
     ...(enclosed > 0 ? [`${enclosed} enclosed gaps cleared`] : []),
     ...(strays > 0 ? [`${strays} detached marks of up to ${MOST_STRAY} px removed`] : []),
     ...(detached > 0 ? [`${detached} detached marks kept, not counted in the height`] : [])

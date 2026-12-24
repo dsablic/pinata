@@ -5,6 +5,7 @@ import { createImage, getPixel, setPixel, TRANSPARENT, upscale } from '../src/im
 import type { Image } from '../src/image.ts'
 import { cutBackground } from '../src/import/background.ts'
 import { boxOf, crop } from '../src/benchmark/frames.ts'
+import type { Floor } from '../src/import/backdrop.ts'
 import type { Point } from '../src/import/points.ts'
 import { damaged, plain, standingViews } from './import-fixtures.ts'
 import type { Damage } from './import-fixtures.ts'
@@ -136,4 +137,64 @@ test('a noisy flat backdrop round a tightly cropped figure is still flat', () =>
       assert.notEqual(cutBackground(picture).background, 'uneven', `${name} on ${tone.toString(16)}`)
     }
   }
+})
+
+const underFeet = (tone: number[], depth: number, middle: number, ground: number, width: number): Shade => (x, y) => {
+  const near = 1 - Math.hypot((x - middle) / width, (y - ground) / (0.14 * width))
+  return scaled(tone, 1 - depth * Math.min(1, 1.4 * Math.max(0, near)))
+}
+
+const CLEAR: Floor = { clear: true, feet: [] }
+
+test('a soft shadow under the feet is reported, and cut off a flat backdrop when asked', () => {
+  const white = [255, 255, 255]
+  const cases: [string, string, number[], number, number, number][] = [
+    ['dwarf', 'front', GREY, 0.15, 0, 4], ['knight', 'front', white, 0.5, 0, 4],
+    ['wizard', 'front', [40, 200, 90], 0.3, 3, 4], ['rogue', 'side', white, 0.5, 3, FACTOR]
+  ]
+  for (const [name, facing, tone, depth, noise, factor] of cases) {
+    const { image } = standingViews(name).find(view => view.name === facing) as { image: Image }
+    const wide = crop(image, { left: -14, top: -14, right: image.width + 14, bottom: image.height + 14 })
+    const truth = upscale(wide, factor)
+    const background = underFeet(tone, depth, truth.width / 2, truth.height - 16 * factor, 0.3 * truth.width)
+    const picture = damaged(wide, { factor, background, blur: 3, noise })
+    const wrong = wrongShare(truth, cutBackground(picture, CLEAR).image)
+    assert.ok(wrong <= MOST_WRONG, `${name} on ${tone}: ${wrong} of the figure is wrong`)
+    const untouched = cutBackground(picture)
+    assert.equal(untouched.shadow, 'seen')
+    assert.ok(wrongShare(truth, untouched.image) > 10 * MOST_WRONG)
+  }
+})
+
+test('a faint smudge by the feet is too small to be reported as a shadow', () => {
+  const smudge = underFeet([255, 255, 255], 0.3, 200, 370, 16)
+  const figure: Box[] = [[60, 60, 120, 310, 0x3050a0]]
+  assert.equal(cutBackground(scene(smudge, figure)).shadow, 'none')
+  assert.equal(cutBackground(scene(smudge, figure), CLEAR).shadow, 'cleared')
+})
+
+test('clearing a floor shadow leaves soft light clothes above the floor and the strip under a cape', () => {
+  const soft = (x: number, y: number): number => {
+    return Math.min(1, (x - 60) / 50, (180 - x) / 50, (y - 60) / 50, (380 - y) / 50)
+  }
+  const folds: Shade = (x, y) => grey(255 - 60 * Math.max(0, soft(x, y)))
+  const { image } = cutBackground(scene(folds, []), CLEAR)
+  assert.equal(getPixel(image, 120, 200), grey(195))
+  const strip: Shade = (x, y) => {
+    return y < 340 || y > 370 ? 0xffffff : grey(255 - 40 * Math.max(0, Math.min(1, (x - 65) / 20, (175 - x) / 20)))
+  }
+  const caped = cutBackground(scene(strip, [[60, 60, 120, 280, 0xa02020]]), CLEAR)
+  assert.equal(getPixel(caped.image, 120, 355), grey(215))
+})
+
+test('a shadow with the shade of the shoes is kept with them when their joints are known', () => {
+  const shoes: Box[] = [[76, 340, 40, 24, grey(225)], [124, 340, 40, 24, grey(225)]]
+  const legs: Box[] = [[80, 60, 80, 160, 0x3050a0], [84, 220, 28, 120, 0x803020], [128, 220, 28, 120, 0x803020]]
+  const laces: Box[] = [[82, 352, 6, 6, 0x202020], [130, 352, 6, 6, 0x202020]]
+  const picture = scene(underFeet([255, 255, 255], 0.3, 120, 364, 110), [...legs, ...shoes, ...laces])
+  const feet: Floor['feet'] = [[[95, 332], [85, 355]], [[143, 332], [133, 355]]]
+  const { image, shadow } = cutBackground(picture, { clear: true, feet })
+  assert.equal(shadow, 'kept')
+  assert.equal(cutBackground(scene(plain(0xffffff), legs), { clear: true, feet }).shadow, 'missed')
+  for (const [x, y, width, height] of shoes) assert.equal(getPixel(image, x + width / 2, y + height / 2), grey(225))
 })

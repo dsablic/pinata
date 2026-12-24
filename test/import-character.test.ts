@@ -1061,3 +1061,30 @@ test('pinata import writes a package that loads, and never into a folder in use'
     assert.equal(importedInto(dir, 'points.json', 'out').code, 2)
   })
 })
+
+test('the points file asks for a floor shadow to be cleared, and the marked feet guard the shoes', () => {
+  const [front] = KNIGHT
+  const margin = 12
+  const wide = crop(front.image, {
+    left: -margin, top: -margin, right: front.image.width + margin, bottom: front.image.height + margin
+  })
+  const points = Object.fromEntries(Object.entries(front.points).map(([joint, [x, y]]): [string, Point] => {
+    return [joint, [(x + margin) * 6 + 3, (y + margin) * 6 + 3]]
+  }))
+  const [middle, ground] = [wide.width * 3, (wide.height - margin - 6) * 6]
+  const background = (x: number, y: number): number => {
+    const near = 1 - Math.hypot((x - middle) / 110, (y - ground) / 16)
+    return Math.round(255 - 80 * Math.min(1, 1.4 * Math.max(0, near))) * 0x010101
+  }
+  const image = damaged(wide, { factor: 6, background, blur: 3 })
+  const marks = { name: 'shaded', views: { front: { image: 'front.png', points } } }
+  const notesOf = (given: Marks): string => {
+    return importCharacter(given, [{ name: 'front', image }]).normalised.views[0].notes.join()
+  }
+  assert.match(notesOf(marks), /"clearShadow": true/)
+  assert.match(notesOf({ ...marks, clearShadow: true }), /shadow was cleared/)
+  const inShadow: Record<string, Point> = { ...points, ankleL: [middle + 75, ground], toeL: [middle + 90, ground] }
+  const guarded = { ...marks, clearShadow: true, views: { front: { image: 'front.png', points: inShadow } } }
+  assert.match(notesOf(guarded), /covers a marked foot and was kept/)
+  assert.deepEqual(validateMarks({ ...marks, clearShadow: 'yes' }).errors[0].path, 'clearShadow')
+})

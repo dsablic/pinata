@@ -2008,8 +2008,21 @@ runs the first step alone: images of one character in, one pixel per art pixel o
   (15%) because the gap is compared with the backdrop beside it: legs drawn apart enclose 16%.
 - Following stops at the start of a soft edge, which leaves pale specks on hair and hands. One px of rim within 10
   levels of the backdrop beside it is cleared too.
-- Unevenness is read at the border. A flat backdrop with a shadow or a glow that stays clear of the border is cut as a
-  plain one and keeps the shadow; a fade so strong that the border has two main tones is taken for a checkerboard.
+- Unevenness is read at the border. A fade so strong that the border has two main tones is taken for a checkerboard,
+  and a glow that stays clear of the border is kept.
+- A soft floor shadow on a flat backdrop is only reported, and cut off when the points file says `clearShadow`. In the
+  pixels the train of a pale gown or a white shoe can equal a shadow: cutting by itself took up to 30% of such
+  figures, and a lost shoe is worse than a shadow.
+- When asked, the backdrop is followed on from the flat cut in the lowest fifth of the figure, since higher up soft
+  shades of the backdrop are light clothes. The step grows as the figure gets smaller (`FLOOR_STEP`), because the same
+  shadow then darkens faster from pixel to pixel, and noise is added to it: a deep, noisy shadow has both at once. On
+  small sprites the step is wide enough to take a sharp-edged pale shadow too.
+- Noise is also measured among the shaded pixels, since clipping at white hides it from the whole picture's measure. A
+  patch needs open backdrop right above 30% of its columns, which the strip under a cape lacks.
+- A shadow leaks into shoes of a shade it passes through. A patch that covers more than a fifth of a line from ankle
+  to toe is kept and reported. The line does not save a shoe when most of it runs above the shoe or over a dark mark,
+  and a toe marked below the sole keeps the shadow, so every cut leaves a note to look at the feet, and a request that
+  finds nothing says so.
 - The dark line of contact under the soles stays, as part of the shoes. A shadow in a picture with a transparent
   background stays too: nothing tells it from the figure.
 
@@ -2041,7 +2054,8 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 - Art that is converted has its hue differences weighted three times (`HUE_WEIGHT`) in the merges and in the choice of
   the nearest colour. A muted painting spans far more lightness than hue: with even weights all 16 colours went to
   shades, and an ogre's green skin and brown kilt became one khaki. The owner chose 3 by eye: 2 hardly helps, and 4
-  tints greys. Pixel art kept as it is has even weights, so its colours stay the art's own.
+  tints greys. Pixel art kept as it is has even weights, so its colours stay the art's own, unless another view of the
+  same character is converted: the views then share one weighted palette.
 
 ### `normalise.ts`
 

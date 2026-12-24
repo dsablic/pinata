@@ -486,7 +486,15 @@ function withTurned (marks: Marks, art: Sized, turnable: ViewName[]): Imported |
 }
 
 export function importCharacter (marks: Marks, images: Source[]): Imported {
-  const art = sized(marks, normalise(images, { colours: MAX_DRAWN_COLOURS }))
+  const sources = images.map(source => {
+    const points = marks.views[source.name as ViewName]?.points ?? {}
+    const feet = SIDES.flatMap((side): [Point, Point][] => {
+      const [ankle, toe] = [points[`ankle${side}`], points[`toe${side}`]]
+      return ankle === undefined || toe === undefined ? [] : [[ankle, toe]]
+    })
+    return { ...source, floor: { clear: marks.clearShadow === true, feet } }
+  })
+  const art = sized(marks, normalise(sources, { colours: MAX_DRAWN_COLOURS }))
   const drawn = VIEWS.filter(view => marks.views[view] !== undefined)
   const both = VIEWS.filter(view => !drawn.includes(view) && turnedFrom(view, drawn) !== undefined)
   const choices = both.length > 1 ? [both, ...both.map(view => [view])] : [both]

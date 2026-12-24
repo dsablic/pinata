@@ -1,7 +1,12 @@
+import { createImage, setPixel } from '../image.ts'
 import type { Image } from '../image.ts'
-import { hypotOf, medianOf, noiseOf, rgbAt } from './samples.ts'
+import { regionsOf } from './figures.ts'
+import type { Point } from './points.ts'
+import { hypotOf, medianOf, noiseFrom, noiseOf, rgbAt } from './samples.ts'
 import type { Rgb } from './samples.ts'
 
+export type FloorShadow = 'none' | 'seen' | 'cleared' | 'kept' | 'missed'
+export type Floor = { clear: boolean, feet: [Point, Point][] }
 export type Followed = { taken: Uint8Array, enclosed: number, kept: boolean }
 
 const STEP = 4
@@ -16,6 +21,14 @@ const UNEVEN = 8
 const SAME_WINDOW = 8
 const WINDOW_NOISE = 1 / 3
 const MOST_GAP_SHARE = 0.25
+const FLOOR_SHARE = 0.2
+const LEAST_ROW = 0.02
+const LEAST_SHADOW = 0.04
+const FLOOR_STEP = 3200
+const FLOOR_HUE = 12
+const FLOOR_DARKEST = 0.2
+const MOST_OF_FOOT = 0.2
+const LEAST_OPEN = 0.3
 const FRINGE = 1
 const LIKE_BESIDE = 10
 const LIKE_AROUND = 8
@@ -37,10 +50,10 @@ function middleOf (colours: Rgb[]): Rgb {
   return [0, 1, 2].map(k => medianOf(colours.map(colour => colour[k]))) as Rgb
 }
 
-function isShadeOf (tone: Rgb, colour: Rgb, most = SAME_HUE): boolean {
+function isShadeOf (tone: Rgb, colour: Rgb, most = SAME_HUE, darkest = DARKEST): boolean {
   const dot = (a: Rgb, b: Rgb): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
   const share = dot(colour, tone) / Math.max(1, dot(tone, tone))
-  return share >= DARKEST && share <= LIGHTEST && hypotOf(colour, tone.map(v => share * v) as Rgb) <= most
+  return share >= darkest && share <= LIGHTEST && hypotOf(colour, tone.map(v => share * v) as Rgb) <= most
 }
 
 function borderWindows (image: Image, tone: Rgb): (Rgb | undefined)[][] {
@@ -81,13 +94,18 @@ function tonesFrom ({ width, height }: Image, windows: (Rgb | undefined)[][], to
   }
 }
 
-function follow ({ image, isShade, step, beside, taken }: Field, seeds: number[]): number[] {
-  const { width, height } = image
+function follow (field: Field, seeds: number[]): number[] {
+  const { image, isShade, beside, taken } = field
   const queue = seeds.filter(at => taken[at] === 0 && isShade(at))
   for (const at of queue) {
     taken[at] = 1
     beside.set(colourAt(image, at), at * 3)
   }
+  return spread(field, queue)
+}
+
+function spread ({ image, isShade, step, beside, taken }: Field, queue: number[]): number[] {
+  const { width, height } = image
   for (let head = 0; head < queue.length; head++) {
     const at = queue[head]
     const x = at % width
@@ -178,4 +196,77 @@ export function followedBackdrop (image: Image, tone: Rgb, least: number): Follo
   }
   clearFringe(open)
   return { taken: open.taken, enclosed: gaps.length, kept }
+}
+
+function figureIn (taken: Uint8Array, width: number): { area: number, top: number, bottom: number } {
+  const drawn = Array.from({ length: taken.length / width }, (_, y) => {
+    return taken.subarray(y * width, (y + 1) * width).reduce((sum, v) => sum + 1 - v, 0)
+  })
+  const rows = drawn.flatMap((count, y) => count >= LEAST_ROW * width ? [y] : [])
+  return { area: drawn.reduce((sum, count) => sum + count, 0), top: rows[0] ?? 0, bottom: rows.at(-1) ?? 0 }
+}
+
+function isOpenAbove (region: number[], taken: Uint8Array, width: number): boolean {
+  const tops = new Map<number, number>()
+  for (const at of region) tops.set(at % width, Math.min(tops.get(at % width) ?? at, at))
+  const open = [...tops.values()].filter(at => at < width || taken[at - width] === 1).length
+  return open >= LEAST_OPEN * tops.size
+}
+
+function lyingOf (shadow: number[], taken: Uint8Array, { width, height }: Image): number[][] {
+  const mask = createImage(width, height)
+  for (const at of shadow) setPixel(mask, at % width, Math.floor(at / width), 0)
+  return regionsOf(mask).filter(region => isOpenAbove(region, taken, width))
+}
+
+function noiseAmong (image: Image, isShade: (at: number) => boolean, from: number): number {
+  const steps: number[] = []
+  for (let at = from; at + 1 < image.width * image.height; at++) {
+    if (isShade(at) && isShade(at + 1)) steps.push(hypotOf(colourAt(image, at), colourAt(image, at + 1)))
+  }
+  return noiseFrom(steps)
+}
+
+function alongFoot ([[ax, ay], [bx, by]]: [Point, Point], width: number): number[] {
+  const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay)))
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const [x, y] = [ax + (bx - ax) * i / steps, ay + (by - ay) * i / steps]
+    return Math.floor(y) * width + Math.floor(x)
+  })
+}
+
+export function clearFloorShadow (image: Image, tone: Rgb, taken: Uint8Array, { clear, feet }: Floor): FloorShadow {
+  const { width } = image
+  const { area, top, bottom } = figureIn(taken, width)
+  if (area === 0) return clear ? 'missed' : 'none'
+  const floor = Math.ceil(bottom - FLOOR_SHARE * (bottom - top)) * width
+  const shadeWithin = (most: number) => (at: number): boolean => {
+    return at >= floor && isShadeOf(tone, colourAt(image, at), most, FLOOR_DARKEST)
+  }
+  const near = shadeWithin(FLOOR_HUE)
+  const noise = Math.max(noiseOf(image), noiseAmong(image, at => taken[at] === 0 && near(at), floor))
+  const field: Field = {
+    image,
+    isShade: shadeWithin(FLOOR_HUE + HUE_OVER_NOISE * noise),
+    step: Math.max(STEP, FLOOR_STEP / (bottom - top + 1)) + STEP_OVER_NOISE * noise,
+    beside: new Float64Array(taken.length * 3),
+    taken: Uint8Array.from(taken)
+  }
+  const backdrop: number[] = []
+  for (let at = floor; at < taken.length; at++) {
+    if (taken[at] === 0) continue
+    field.beside.set(colourAt(image, at), at * 3)
+    backdrop.push(at)
+  }
+  const known = backdrop.length
+  const shadow = lyingOf(spread(field, backdrop).slice(known), taken, image)
+  if (!clear) return shadow.flat().length >= LEAST_SHADOW * area ? 'seen' : 'none'
+  const bones = feet.map(foot => alongFoot(foot, width))
+  const free = shadow.filter(region => {
+    const inside = new Set(region)
+    return bones.every(bone => bone.filter(at => inside.has(at)).length <= MOST_OF_FOOT * bone.length)
+  })
+  for (const at of free.flat()) taken[at] = 1
+  if (shadow.length === 0) return 'missed'
+  return free.length < shadow.length ? 'kept' : 'cleared'
 }

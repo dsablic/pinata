@@ -3,7 +3,6 @@ import {
   checkSkin, MAX_DRAWN_COLOURS, MAX_SPRITE_SIZE, TRANSPARENT_CHAR, validateSkin, VIEWS
 } from '../formats/skin.ts'
 import type { Skin, SkinPart, ViewName } from '../formats/skin.ts'
-import { biped } from '../formats/starter.ts'
 import type { StarterFiles } from '../formats/starter.ts'
 import { getPixel, TRANSPARENT } from '../image.ts'
 import type { Image } from '../image.ts'
@@ -15,9 +14,12 @@ import { freshPainting, paintSprite } from '../page/sprite.ts'
 import type { Skinned } from '../page/sprite.ts'
 import type { Camera } from '../raster/camera.ts'
 import { turnToWorld } from '../world/yaw.ts'
+import { bodyColours, bodyOf, CAPE, capeColours, withCape, withMiddles } from './cape.ts'
+import type { CapeLook } from './cape.ts'
 import { bonesOf, cutParts, layerOf, nearFirst, widthsOf } from './cut.ts'
 import { figuresOf } from './figures.ts'
 import { facingOf, fitJoints, fittedPackage, groundUnder, restPixel, swappedSides, worstHeight, yawOf } from './fit.ts'
+import type { Bone } from './cut.ts'
 import type { Joints, Placed, Views } from './fit.ts'
 import { HUE_WEIGHT, LINE_LIGHTNESS, recoloured } from './convert.ts'
 import { conversionOf, DEFAULT_HEIGHT } from './conversion.ts'
@@ -25,10 +27,11 @@ import type { Conversion } from './conversion.ts'
 import { guideOf, onDrawn } from './guides.ts'
 import type { Guide } from './guides.ts'
 import { fillHidden, keyOf, lineOf, pointOf } from './hidden.ts'
-import type { Filled } from './hidden.ts'
+import type { Filled, Pixels } from './hidden.ts'
 import { MOST_HEIGHT_GAP, normalise, OTHER_HEIGHT } from './normalise.ts'
 import type { Normalised, NormalisedView, Source } from './normalise.ts'
 import { coloursIn, okLab, paletteOf } from './palette.ts'
+import { KNOWN } from './points.ts'
 import type { Marks, MarkedView, Point } from './points.ts'
 import { medianOf } from './samples.ts'
 import { carries, swingStyle } from './swing.ts'
@@ -140,10 +143,15 @@ function isDark (rgb: number): boolean {
   return okLab(rgb)[0] <= LINE_LIGHTNESS
 }
 
-function linesOf (arts: Art[], letters: Map<number, string>): string[] {
-  const edges = arts.map(({ image }) => edgesOf(image))
+function edgesIn (arts: Art[]): Map<number, number> {
   const counts = new Map<number, number>()
-  for (const [rgb, count] of edges.flatMap(edge => [...edge])) counts.set(rgb, (counts.get(rgb) ?? 0) + count)
+  const edges = arts.flatMap(({ image }) => [...edgesOf(image)])
+  for (const [rgb, count] of edges) counts.set(rgb, (counts.get(rgb) ?? 0) + count)
+  return counts
+}
+
+function linesOf (arts: Art[], letters: Map<number, string>): string[] {
+  const counts = edgesIn(arts)
   const outline = outlineOf(counts)
   if (!isDark(outline)) return []
   const isLine = lineOf(outline)
@@ -153,25 +161,37 @@ function linesOf (arts: Art[], letters: Map<number, string>): string[] {
   return [outline, ...others].map(rgb => letters.get(rgb) as string)
 }
 
-type CutView = Drawn & { hidden: Hidden[], carrying: Arm[] }
+type CutView = Drawn & { hidden: Hidden[], carrying: Arm[], pixels: Record<string, Pixels> }
+type Cutting = { joints: Joints, letters: Map<number, string>, cape: CapeLook, front?: CutView }
 
-function cutView (view: ViewName, art: Art, joints: Joints, letters: Map<number, string>): CutView {
-  const { image, placed: { points, centre, ground }, widths } = art
-  const fitted = Object.fromEntries(Object.keys(joints).map((joint): [string, Point] => {
+function cutView (view: ViewName, art: Art, { joints, letters, cape, front }: Cutting): CutView {
+  const { image, placed: { points, centre, ground }, widths, tall } = art
+  const fitted = withMiddles(Object.fromEntries(Object.keys(joints).map((joint): [string, Point] => {
     const [u, v] = restPixel(joints, joint, view)
     return [joint, points[joint] ?? [u + centre, v + ground]]
-  }))
-  const { parts } = biped()
+  })), Math.floor)
+  const { parts } = bodyOf(joints)
   const all = bonesOf(parts, fitted, widths).sort((a, b) => layerOf(a.name, view) - layerOf(b.name, view))
   const keys = Array.from({ length: image.width * image.height }, (_, i) => {
     return keyOf(i % image.width - centre, Math.floor(i / image.width) - ground)
   })
   const colours = new Map(keys.map((key, i) => [key, getPixel(image, i % image.width, Math.floor(i / image.width))]))
   const local = (p: Point): Point => [p[0] - centre, p[1] - ground]
-  const placed = all.map(bone => ({ ...bone, a: local(bone.a), b: local(bone.b) }))
-  const owned = cutParts(image, nearFirst(all, view))
+  const bones = withCape(nearFirst(all, view), image, fitted, view, cape, tall)
+  const placed = bones.map(bone => {
+    return { ...bone, a: local(bone.a), b: local(bone.b), ...(bone.area ? { area: bone.area.map(local) } : {}) }
+  })
+  const owned = cutParts(image, bones)
   const outline = outlineOf(edgesOf(image))
-  const filled = fillHidden(owned, colours, placed, view, keys, isDark(outline) ? outline : undefined)
+  const donors = Object.fromEntries(placed.flatMap(({ name, a: [x, y] }): [string, Pixels][] => {
+    const behind = name === CAPE ? undefined : front?.pixels[name]
+    if (behind === undefined) return []
+    return [[name, new Map([...behind].map(([key, rgb]) => {
+      const [dx, dy] = pointOf(key)
+      return [keyOf(x - dx, y + dy), rgb]
+    }))]]
+  }))
+  const filled = fillHidden(owned, colours, placed, view, keys, isDark(outline) ? outline : undefined, donors)
   const sprites = filled.map((part): [string, SkinPart] => {
     const { a, b } = parts.find(({ name }) => name === part.name) as { a: string, b: string }
     const pivots = [local(fitted[a]), local(fitted[b])]
@@ -182,6 +202,13 @@ function cutView (view: ViewName, art: Art, joints: Joints, letters: Map<number,
     return { view, part: part.name, invented: part.invented.size, seen: part.own.size }
   })
   const drawnAt = Object.fromEntries(Object.entries(fitted).map(([joint, at]) => [joint, local(at)]))
+  const pixels = Object.fromEntries(filled.map(({ name, own, invented }): [string, Pixels] => {
+    const { a: [x, y] } = placed.find(bone => bone.name === name) as Bone
+    return [name, new Map([...invented, ...own].map(([key, rgb]) => {
+      const [px, py] = pointOf(key)
+      return [keyOf(px - x, py - y), rgb]
+    }))]
+  }))
   const guessed = Object.fromEntries(filled.map(({ name, invented }): [string, Set<string>] => {
     const { a } = parts.find(part => part.name === name) as { a: string }
     const [x, y] = local(fitted[a])
@@ -191,7 +218,7 @@ function cutView (view: ViewName, art: Art, joints: Joints, letters: Map<number,
     const forearm = filled.find(({ name }) => name === `forearm${arm}`) as Filled
     return carries([...forearm.own.keys()].map(pointOf), drawnAt, arm)
   })
-  return { parts: Object.fromEntries(sprites), hidden, joints: drawnAt, guessed, carrying }
+  return { parts: Object.fromEntries(sprites), hidden, joints: drawnAt, guessed, carrying, pixels }
 }
 
 type Placeable = Pick<CutView, 'parts' | 'joints'>
@@ -374,7 +401,10 @@ type Guides = Partial<Record<ViewName, Guide>>
 function redrawOf (marks: Marks, arts: Map<ViewName, Art>, guides: Guides, given: Record<string, number>): Marks {
   const own = Object.keys(given).length > 0 ? { widths: given } : {}
   const drawn = [...arts].map(([view, { placed: { points } }]) => [view, { image: `${view}.png`, points, ...own }])
-  const guided = Object.entries(guides).map(([view, { points }]) => [view, { image: guideName(view), points, ...own }])
+  const guided = Object.entries(guides).map(([view, { points }]) => {
+    const marked = Object.fromEntries(Object.entries(points).filter(([joint]) => KNOWN.includes(joint)))
+    return [view, { image: guideName(view), points: marked, ...own }]
+  })
   const { name, carrying } = marks
   const held = carrying === undefined ? {} : { carrying }
   return { name, ...held, views: Object.fromEntries([...drawn, ...guided]) }
@@ -394,7 +424,21 @@ function assembled (marks: Marks, { normalised, conversion }: Sized, turnable: V
   const widths = { ...first.widths, ...Object.fromEntries(given) }
   const radii = Object.fromEntries(Object.entries(widths).map(([part, width]) => [part, width / 2]))
   const letters = new Map(normalised.palette.map((rgb, i) => [rgb, KEYS[i]]))
-  const cuts = new Map([...arts].map(([view, art]) => [view, cutView(view, art, joints, letters)]))
+  const isCaped = joints.capeTopL !== undefined
+  const edge = outlineOf(edgesIn([...arts.values()]))
+  const showing = isCaped ? (arts.has('back') ? ['back' as const] : [...arts.keys()]) : []
+  const colours = showing.flatMap(view => {
+    const { image, placed: { points } } = arts.get(view) as Art
+    return capeColours(image, points, view, edge)
+  })
+  const front = arts.get('front')
+  const body = isCaped && front !== undefined ? bodyColours(front.image, front.placed.points, edge) : []
+  const cape = { colours, body, outline: edge }
+  const cuts = new Map<ViewName, CutView>()
+  for (const [view, art] of arts) {
+    const front = isCaped && view === 'back' ? cuts.get('front') : undefined
+    cuts.set(view, cutView(view, art, { joints, letters, cape, front }))
+  }
   const flat = [...cuts].filter(([view]) => view === 'front' || view === 'back').map(([, cut]) => cut)
   const carrying = SIDES.filter(arm => {
     return marks.carrying?.includes(`hand${arm}`) ?? flat.some(cut => cut.carrying.includes(arm))
@@ -435,7 +479,9 @@ function assembled (marks: Marks, { normalised, conversion }: Sized, turnable: V
   const banded = Object.keys(copied).map((name): [ViewName, Guide] => {
     const view = name as ViewName
     const from = copied[view] as ViewName
-    const at = Object.fromEntries(Object.keys(joints).map(joint => [joint, restPixel(joints, joint, view)]))
+    const at = withMiddles(Object.fromEntries(Object.keys(joints).map(joint => {
+      return [joint, restPixel(joints, joint, view)]
+    })), Math.floor)
     const { parts, joints: drawnAt } = cuts.get(from) as CutView
     const source = { view: from, parts, joints: drawnAt, colours: rgbOf }
     return [view, guideOf(view, { joints: at, widths, source, outline: rgbOf.get(lines[0]) })]

@@ -74,6 +74,10 @@ function rowsOf (image: Image, flip = false): string[] {
   })
 }
 
+function inkOf ({ rows = [] }: SkinPart): number {
+  return [...rows.join('')].filter(key => key !== '.').length
+}
+
 function trimmed (image: Image): Image {
   return crop(image, boxOf([image]) as Box)
 }
@@ -1178,4 +1182,81 @@ test('the points file asks for a floor shadow to be cleared, and the marked feet
   const guarded = { ...marks, clearShadow: true, views: { front: { image: 'front.png', points: inShadow } } }
   assert.match(notesOf(guarded), /covers a marked foot and was kept/)
   assert.deepEqual(validateMarks({ ...marks, clearShadow: 'yes' }).errors[0].path, 'clearShadow')
+})
+
+const CAPED = CARDINAL.map(view => ({ ...view, points: { ...view.points, ...view.cape } }))
+const CAPE_IMPORT = importCharacter(marksOf(CAPED), CAPED)
+
+function capeShares (view: Standing, { look }: Imported): { cape: number, body: number } {
+  const { parts, joints } = look.skin.skin.views![view.name as ViewName]
+  const { rows = [], pivotA = [0, 0] } = parts.cape
+  const from = sub([...joints!.capeTop, 0] as Vec3, [...pivotA, 0] as Vec3)
+  const sole = joints!.ankleR[1] - view.points.ankleR[1]
+  const isCut = (x: number, y: number): boolean => {
+    return ![undefined, '.'].includes(rows[y + sole - from[1]]?.[x - view.points.pelvis[0] - from[0]])
+  }
+  const counts = { cape: [0, 0], body: [0, 0] }
+  for (let i = 0; i < view.image.width * view.image.height; i++) {
+    const [x, y] = [i % view.image.width, Math.floor(i / view.image.width)]
+    const part = view.partAt(x, y)
+    if (part === undefined) continue
+    const count = counts[part.startsWith('cape') ? 'cape' : 'body']
+    count[0]++
+    if (isCut(x, y)) count[1]++
+  }
+  return { cape: counts.cape[1] / counts.cape[0], body: counts.body[1] / counts.body[0] }
+}
+
+test('a marked cape is cut from the side and the back, and every view stands as drawn', () => {
+  for (const view of CAPED.filter(({ name }) => name !== 'front')) {
+    const { cape, body } = capeShares(view, CAPE_IMPORT)
+    assert.ok(cape >= 0.9 && body <= 0.35, `${view.name}: ${cape} of the cape, ${body} of the body`)
+  }
+  for (const { view, changed } of CAPE_IMPORT.roundTrip) assert.ok(changed <= MOST_CHANGED, `${view}: ${changed}`)
+})
+
+test('the body behind a cape is whole in the back view', () => {
+  const { parts } = CAPE_IMPORT.look.skin.skin.views!.back
+  const front = CAPE_IMPORT.look.skin.skin.views!.front.parts
+  for (const name of ['torso', 'thighL', 'thighR']) {
+    assert.ok(inkOf(parts[name]) >= 0.7 * inkOf(front[name]), `${name}: ${inkOf(parts[name])} of ${inkOf(front[name])}`)
+  }
+})
+
+test('the front view keeps its body when a cape hangs behind it', () => {
+  const [caped, plain] = [CAPE_IMPORT, importCharacter(marksOf(CARDINAL), CARDINAL)]
+  for (const [name, least] of [['torso', 0.98], ['thighL', 0.9], ['upperArmR', 0.9]] as const) {
+    const [own, whole] = [caped, plain].map(({ look }) => inkOf(look.skin.skin.views!.front.parts[name]))
+    assert.ok(own >= least * whole, `${name}: ${own} of ${whole}`)
+  }
+})
+
+test('the drawn cape follows its cloth row by row while the body stands still', () => {
+  const { look } = CAPE_IMPORT
+  const { joints: rest } = look.skin.mannequin
+  const yaw = Math.PI / 2
+  const joints = Object.fromEntries(Object.entries(rest).map(([joint, at]) => [joint, turnToWorld(at, yaw)]))
+  const swungBy = (metres: number): Image => {
+    const [top, hem] = [joints.capeTop, joints.capeHem]
+    const curve = [0, 0.5, 1].map((share): Vec3 => {
+      return [0, 1, 2].map(k => top[k] + share * (hem[k] - top[k]) - (k === 0 ? metres * share : 0)) as Vec3
+    })
+    const box = { ...camera, width: 160, height: 160, baseline: 140 }
+    return paintSprite(look, freshPainting(), box, { joints, curves: { capeHem: curve }, anchor: [0, 0, 0], yaw }).image
+  }
+  const [still, swung] = [swungBy(0), swungBy(0.15)]
+  const leftOf = (image: Image, y: number): number => rowsOf(image)[y].split(',').findIndex(rgb => Number(rgb) >= 0)
+  const hem = 140 + CAPE_IMPORT.look.skin.skin.views!.side.joints!.capeHem[1] - 2
+  const moved = leftOf(still, hem) - leftOf(swung, hem)
+  assert.ok(Math.abs(moved - 0.15 * camera.pixelsPerUnit) <= 1, `the hem moved ${moved} px`)
+  const { left, top, right } = boxOf([still]) as Box
+  const head = { left, top, right, bottom: top + 12 }
+  assert.deepEqual(rowsOf(crop(swung, head)), rowsOf(crop(still, head)))
+})
+
+test('a cape needs all four corners', () => {
+  const marks = marksOf(CAPED)
+  for (const view of Object.values(marks.views)) delete view.points.capeHemL
+  assert.match(validateMarks(marks).errors.map(({ message }) => message).join(), /'capeHemL' is marked in no view/)
+  assert.deepEqual(validateMarks(marksOf(CAPED)).errors, [])
 })

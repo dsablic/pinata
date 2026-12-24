@@ -62,7 +62,8 @@ export function lineOf (outline: number): IsLine {
 }
 
 export function fillHidden (
-  owned: Owned, colours: Pixels, bones: Bone[], view: ViewName, keys: string[], outline: number | undefined
+  owned: Owned, colours: Pixels, bones: Bone[], view: ViewName, keys: string[], outline: number | undefined,
+  donors: Record<string, Pixels> = {}
 ): Filled[] {
   const isLine: IsLine = outline === undefined ? () => false : lineOf(outline)
   const above = new Map<string, number>()
@@ -70,7 +71,7 @@ export function fillHidden (
   const ownOf = (name: string): Pixels => {
     return new Map([...owned.get(name) ?? []].map(at => [keys[at], colours.get(keys[at]) as number]))
   }
-  const fill = ({ name, a, b, width }: Bone, other?: Bone): Filled => {
+  const fill = ({ name, a, b, width, area }: Bone, other?: Bone): Filled => {
     const own = ownOf(name)
     const layer = layerOf(name, view)
     const isEmpty = (key: string): boolean => (colours.get(key) ?? TRANSPARENT) === TRANSPARENT
@@ -88,12 +89,17 @@ export function fillHidden (
       if (outline === undefined) return
       for (const key of invented.keys()) if (besideOf(key).some(isEmpty)) invented.set(key, outline)
     }
+    const donor = donors[name]
+    if (donor !== undefined && own.size < LEAST_SEEN_SHARE * donor.size) {
+      for (const [key, rgb] of donor) if (isCovered(key)) invented.set(key, rgb)
+    }
     if (own.size === 0) {
       closeEdge()
       return { name, own, invented }
     }
     const inside = insideOf(own, isLine)
-    const candidates = WHOLE.includes(name) ? rowSpans(own) : [...disc(a, width / 2), ...disc(b, width / 2)]
+    const around = area ?? [...disc(a, width / 2), ...disc(b, width / 2)]
+    const candidates = WHOLE.includes(name) ? rowSpans(own) : around
     for (const at of candidates) {
       const key = keyOf(...at)
       if (isCovered(key) && !invented.has(key)) invented.set(key, nearestColour(own, inside, at))

@@ -1,6 +1,6 @@
 import { TRANSPARENT_CHAR } from '../formats/skin.ts'
 import type { SkinPart, ViewName } from '../formats/skin.ts'
-import { biped } from '../formats/starter.ts'
+import { bodyOf } from './cape.ts'
 import { createImage, setPixel } from '../image.ts'
 import type { Image } from '../image.ts'
 import { counterpart } from '../style/views.ts'
@@ -153,7 +153,7 @@ export function guideOf (view: ViewName, { joints, widths, source, outline }: Gu
   const placed = Object.fromEntries(Object.entries(opposite ? mirrored(source.joints) : joints).map(([joint, at]) => {
     return [joint, standing(joint, at)]
   }))
-  const bones = bonesOf(biped().parts, placed, widths)
+  const bones = bonesOf(bodyOf(placed).parts, placed, widths)
   const shown = Object.fromEntries(Object.entries(source.parts).map(([name, part]) => {
     return [name, pixelsOf(part, source.colours)]
   }))

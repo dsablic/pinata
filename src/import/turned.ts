@@ -1,5 +1,6 @@
 import { TRANSPARENT_CHAR } from '../formats/skin.ts'
 import type { SkinPart, ViewName } from '../formats/skin.ts'
+import { CAPE } from './cape.ts'
 import { besideOf, keyOf, pointOf } from './hidden.ts'
 import type { Point } from './points.ts'
 import { medianOf } from './samples.ts'
@@ -324,6 +325,11 @@ export function turnedView (front: Drawn, beside: Drawn, { view, bones, look }: 
     const [a, b] = bones[name]
     if (WHOLE[name] === undefined) {
       const end = endOf(joints, a, b)
+      if (name === CAPE) {
+        const [dx, dy] = endOf(flat.joints, a, b)
+        const thin = new Map([...own].map(([y, row]) => [y, narrowed(row)]))
+        return [name, spriteOf(slanted(thin, [Math.round(dx * Math.SQRT1_2), dy], end), end)]
+      }
       const isFoot = name.startsWith('foot')
       return [name, spriteOf(isFoot ? own : slanted(own, endOf(flat.joints, a, b), end), end)]
     }

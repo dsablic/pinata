@@ -1009,6 +1009,9 @@ Plan: [page world](plans/2026-10-31-page-world.md).
 
 ### skins.ts
 
+- On an `asDrawn` skin a part whose joint follows cloth is drawn row by row: each row moves by as much as the cloth
+  has moved there from its rest, and a row is repeated where the cloth stretches. Rows are not turned, so the pixels
+  stay those of the art; a cape that streams far back gets thin.
 - Limb rotation: `nearest` (the default) snaps to 22.5 degrees and samples the nearest pixel; `clean` snaps to 11.25
   degrees and rotates with RotSprite. When the caller keeps each part's last step between frames (`angles`), a bone
   must turn a quarter step past the middle of two steps (`HYSTERESIS`) before it moves on, in either mode, so a bone
@@ -2188,6 +2191,25 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 - The fitted parts are marked `allowThin`: an export draws the art, never these capsules, so their thinness in
   `check`'s mannequin views says nothing about the character. `maxThinFraction` therefore measures nothing on an
   import, and `check`'s own sheet shows the capsules in flat colours.
+
+### `cape.ts`
+
+- A cape is one part, from the middle of its top corners to the middle of its hem. Two halves drifted apart by a pixel
+  in motion and showed holes along the seam.
+- The cut starts the cape from every pixel in its own colours inside the marked corners, not from the line between its
+  points: from the front that line runs over the body. Its colours are read from the back view, where the cape is on
+  top.
+- A colour common on the body's bones in the front view never starts the cape in the front or side view. A colour that
+  is only like the cape's goes to whichever is nearer, cape or body, with lightness at 0.3 of the hue's weight: a
+  lining is the same hue and darker, and skin is close to a light red.
+- A piece of cape inside a single part belongs to that part: a red emblem on the chest was cut out with a red cape.
+- A cape in the colours of the body (pale cloth on pale steel) cannot be told apart by colour, and keeps ragged edges
+  at the shoulders in the built views.
+- The back view's body is filled in from the front view's, mirrored, where the cape hides it. Without it a swinging
+  cape showed holes.
+- The cloth has an air drag of 0.002, not the 0.015 of the starter cloth. With 0.015 the walk held the cape back at a
+  fixed angle and the hem moved half a pixel; with 0.002 it moves 4.5 px in the example knight's walk.
+- The corners are kept behind the torso, or the cloth starts inside the body.
 
 ### `cut.ts`
 

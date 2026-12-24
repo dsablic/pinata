@@ -1,4 +1,4 @@
-import { biped, packageOf } from '../formats/starter.ts'
+import { packageOf } from '../formats/starter.ts'
 import type { Body, StarterFiles } from '../formats/starter.ts'
 import { SPRITE_PER_METRE } from '../export/directions.ts'
 import type { ViewName } from '../formats/skin.ts'
@@ -8,6 +8,7 @@ import { pageCamera } from '../page/sprite.ts'
 import { project } from '../raster/camera.ts'
 import { counterpart } from '../style/views.ts'
 import { turnToWorld } from '../world/yaw.ts'
+import { behindBody, bodyOf, CAPE, capeFiles, hasCape, withMiddles } from './cape.ts'
 import type { Point } from './points.ts'
 import type { Styled } from './swing.ts'
 
@@ -96,7 +97,7 @@ function symmetric (joints: Joints): Joints {
 }
 
 export function fitJoints (views: Views): Joints {
-  const template = biped().joints
+  const template = bodyOf(Object.assign({}, ...Object.values(views).map(({ points }) => points))).joints
   const top = (joints: Joints): number => Math.max(...Object.values(joints).map(at => at[1]))
   const marked = Object.values(views)
   const tall = Math.max(...marked.map(({ points, ground }) => ground - points.headTop[1])) / camera.pixelsPerUnit
@@ -119,12 +120,14 @@ export function worstHeight (joints: Joints, views: Views): { joint: string, vie
 }
 
 export function fittedPackage (
-  name: string, joints: Joints, radii: Record<string, number>, motion: Styled
+  name: string, fitted: Joints, radii: Record<string, number>, motion: Styled
 ): StarterFiles {
-  const own = biped()
+  const own = bodyOf(fitted)
+  const isCaped = hasCape([fitted])
   const metres = (part: string): number => Math.max(LEAST_RADIUS, (radii[part] ?? 2) / camera.pixelsPerUnit)
+  const joints = isCaped ? behindBody(withMiddles(fitted), metres('torso')) : fitted
   const parts = own.parts.map(part => {
-    if (part.shape !== 'capsule') return part
+    if (part.shape !== 'capsule' || part.name === CAPE) return part
     const foot = part.name.startsWith('foot')
     const radius = Math.round(metres(part.name) * 1000) / 1000
     const above = (joint: string): number => foot
@@ -135,8 +138,11 @@ export function fittedPackage (
   const legLength = (joints.hipL[1] + joints.hipR[1]) / 2 - (joints.ankleL[1] + joints.ankleR[1]) / 2
   const { tunedGait: _, ...rest } = own
   const body: Body = { ...rest, joints, parts, legLength }
+  const plain = packageOf('biped', body, name, 'An imported')
+  const files = isCaped ? capeFiles(plain, joints) : plain
+  const tops = isCaped ? ['capeTopL', 'capeTopR', 'capeTop'] : []
   return {
-    ...packageOf('biped', body, name, 'An imported'),
-    'retarget.json': { hang: { chest: ['shoulderL', 'shoulderR', 'head'], head: ['headTop'] }, ...motion }
+    ...files,
+    'retarget.json': { hang: { chest: ['shoulderL', 'shoulderR', 'head', ...tops], head: ['headTop'] }, ...motion }
   }
 }

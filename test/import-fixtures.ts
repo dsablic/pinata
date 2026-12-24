@@ -6,6 +6,7 @@ import type { Skin } from '../src/formats/skin.ts'
 import { createImage, getPixel, setPixel, TRANSPARENT, upscale } from '../src/image.ts'
 import type { Image } from '../src/image.ts'
 import type { Source } from '../src/import/normalise.ts'
+import { CAPE_JOINTS } from '../src/import/cape.ts'
 import { JOINTS } from '../src/import/points.ts'
 import type { Point } from '../src/import/points.ts'
 import { posedMannequin, restPose } from '../src/motion/pose.ts'
@@ -30,7 +31,11 @@ function neckOf (image: Image, [x, y]: Point, partAt: Standing['partAt']): Point
   return [x, Math.max(y, ...rows.filter(row => HEADS.includes(partAt(x, row) ?? '')))]
 }
 
-export type Standing = Source & { points: Record<string, Point>, partAt: (x: number, y: number) => string | undefined }
+export type Standing = Source & {
+  points: Record<string, Point>
+  cape: Record<string, Point>
+  partAt: (x: number, y: number) => string | undefined
+}
 
 export function standingViews (name: string, targetHeightPx = 48): Standing[] {
   const character = loadCharacter(join(EXAMPLES, name)).value as Character
@@ -47,13 +52,15 @@ export function standingViews (name: string, targetHeightPx = 48): Standing[] {
     const drawn = renderSkinnedLayers({ mannequin: character.mannequin, pose, skin, camera, yaw })
     const { image, owner, parts } = drawn
     const partAt = (x: number, y: number): string | undefined => parts[owner![y * image.width + x]]?.name
-    const known = JOINTS.filter(joint => pose[joint] !== undefined)
-    const points = Object.fromEntries(known.map((joint): [string, Point] => {
-      const { x, y } = project(camera, pose[joint])
-      return [joint, [Math.floor(x), Math.floor(y)]]
-    }))
+    const pointsOf = (joints: string[]): Record<string, Point> => {
+      return Object.fromEntries(joints.filter(joint => pose[joint] !== undefined).map((joint): [string, Point] => {
+        const { x, y } = project(camera, pose[joint])
+        return [joint, [Math.floor(x), Math.floor(y)]]
+      }))
+    }
+    const [points, cape] = [JOINTS, CAPE_JOINTS].map(pointsOf)
     const [neck, top] = [neckOf(image, points.head, partAt), topOver(image, points.head)]
-    return { name: view, image, partAt, points: { ...points, head: neck, headTop: top } }
+    return { name: view, image, partAt, cape, points: { ...points, head: neck, headTop: top } }
   })
 }
 
@@ -140,5 +147,5 @@ export function illustrated ({ name, image, points: small }: Standing, factor = 
   }
   delete points.skull
   delete points.eye
-  return { name, image: out, points, partAt: () => undefined }
+  return { name, image: out, points, cape: {}, partAt: () => undefined }
 }

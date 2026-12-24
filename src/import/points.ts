@@ -3,6 +3,7 @@ import type { ViewName } from '../formats/skin.ts'
 import { checkKnownKeys, isFiniteNumber, isNonEmptyString, isRecord } from '../formats/validate.ts'
 import type { Validated, ValidationError } from '../formats/validate.ts'
 import { biped } from '../formats/starter.ts'
+import { CAPE_JOINTS, hasCape } from './cape.ts'
 
 export type Point = [number, number]
 export type MarkedView = { image: string, points: Record<string, Point>, widths?: Record<string, number> }
@@ -15,6 +16,7 @@ const LIMB_JOINTS = ['hip', 'knee', 'ankle', 'toe', 'shoulder', 'elbow', 'wrist'
 export const JOINTS = [
   'pelvis', 'chest', 'head', 'headTop', ...LIMB_JOINTS.flatMap(joint => [`${joint}L`, `${joint}R`])
 ]
+export const KNOWN = [...JOINTS, ...CAPE_JOINTS]
 const PARTS = biped().parts.map(({ name }) => name)
 const NEEDED = ['pelvis', 'chest', 'head', 'headTop']
 const HANDS = ['handL', 'handR']
@@ -30,8 +32,8 @@ function validateView (view: string, input: unknown, errors: ValidationError[]):
   checkKnownKeys(input, ['image', 'points', 'widths'], path, errors)
   if (!isNonEmptyString(input.image)) errors.push({ path: `${path}.image`, message: 'expected a PNG file name' })
   for (const [name, at] of Object.entries(input.points)) {
-    if (!JOINTS.includes(name)) {
-      errors.push({ path: `${path}.points.${name}`, message: `unknown joint; joints: ${JOINTS.join(', ')}` })
+    if (!KNOWN.includes(name)) {
+      errors.push({ path: `${path}.points.${name}`, message: `unknown joint; joints: ${KNOWN.join(', ')}` })
     } else if (!Array.isArray(at) || at.length !== 2 || !at.every(isFiniteNumber)) {
       errors.push({ path: `${path}.points.${name}`, message: 'expected [x, y] in pixels of the image' })
     }
@@ -71,7 +73,7 @@ export function validateMarks (input: unknown): Validated<Marks> {
   checkKnownKeys(views, VIEWS, 'views', errors)
   for (const [view, marked] of Object.entries(views)) validateView(view, marked, errors)
   const marked = Object.values(views).flatMap(view => isRecord(view) && isRecord(view.points) ? [view.points] : [])
-  for (const joint of JOINTS) {
+  for (const joint of hasCape(marked) ? KNOWN : JOINTS) {
     if (marked.some(points => points[joint] !== undefined)) continue
     errors.push({ path: 'views', message: `joint '${joint}' is marked in no view; mark it in at least one` })
   }

@@ -50,6 +50,7 @@ type Placement = {
   angle: number
   depth: number
   curve?: { points: Array<[number, number]>, span: number }
+  hang?: { shifts: Array<[number, number]>, span: number }
   points?: Array<[number, number]>
   lay?: { length: number, heading: [number, number], joint: [number, number] }
   drawn: number
@@ -287,10 +288,42 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
     const drop = drops.get(joint) ?? 0
     return { art, moved: [moved[0], moved[1] + drop], pixel: [pixel[0], pixel[1] + drop], depth: now.depth }
   }
+  const hangingOf = (part: Part, curve: Vec3[]): Array<[number, number]> => {
+    const steps = curve.map((at, k) => k === 0 ? 0 : lengthOf(sub(at, curve[k - 1])))
+    const total = steps.reduce((sum, step) => sum + step, 0)
+    const [from, to] = [part.a, part.b].map(joint => turnToWorld(o.mannequin.joints[joint], yaw))
+    const begun = movedOf(part.a)
+    let walked = 0
+    return curve.map((at, k) => {
+      walked += steps[k]
+      const share = total === 0 ? 0 : walked / total
+      const now = project(o.camera, at)
+      const still = project(o.camera, from.map((v, i) => v + share * (to[i] - v)) as Vec3)
+      return [now.x - still.x - begun.x, now.y - still.y - begun.y]
+    })
+  }
   const placedOf = (part: Part): Placement | undefined => {
     const drawn = parts[choice.mirror ? counterpart(part.name) : part.name] ?? parts[part.name]
     if (drawn === undefined || drawn.hidden === true) return undefined
     const [a, b] = [standing(part.a), standing(part.b)]
+    const curve = o.curves?.[part.b]
+    if (curve !== undefined) {
+      const cloth = choice.mirror ? mirroredAsDrawn(drawn) : drawn
+      const { rows, pivotA, pivotB } = cloth
+      if (rows === undefined || pivotA === undefined || pivotB === undefined) return undefined
+      return {
+        name: part.name,
+        joints: [part.a, part.b],
+        layer: cloth.layer ?? 0,
+        rows,
+        pivot: pivotA,
+        anchor: a.pixel,
+        angle: 0,
+        depth: (a.depth + b.depth) / 2,
+        drawn: spanOf(cloth),
+        hang: { shifts: hangingOf(part, curve), span: pivotB[1] - pivotA[1] }
+      }
+    }
     const rest = [b.art[0] - a.art[0], b.art[1] - a.art[1]]
     const now = [rest[0] + b.moved[0] - a.moved[0], rest[1] + b.moved[1] - a.moved[1]]
     const restLength = Math.hypot(...rest)
@@ -650,6 +683,33 @@ function paint (img: Image, p: Placement, colours: Map<string, number>, ink?: In
   }
 }
 
+function shiftAt (shifts: Array<[number, number]>, share: number): [number, number] {
+  const at = Math.max(0, Math.min(1, share)) * (shifts.length - 1)
+  const i = Math.min(shifts.length - 2, Math.floor(at))
+  return [0, 1].map(k => shifts[i][k] + (at - i) * (shifts[i + 1][k] - shifts[i][k])) as [number, number]
+}
+
+function paintHanging (img: Image, p: Placement, colours: Map<string, number>, ink?: Ink): void {
+  const { shifts, span } = p.hang as NonNullable<Placement['hang']>
+  const lines = p.rows.map(row => [...row])
+  const landed = lines.map((_, y) => {
+    const [dx, dy] = shiftAt(shifts, (y - p.pivot[1]) / Math.max(1, span))
+    return { left: p.anchor[0] - p.pivot[0] + Math.round(dx), top: p.anchor[1] - p.pivot[1] + y + Math.round(dy) }
+  })
+  lines.forEach((line, y) => {
+    const { left, top } = landed[y]
+    const next = landed[y + 1]?.top ?? top + 1
+    for (let row = top; row < Math.max(top + 1, next); row++) {
+      line.forEach((key, x) => {
+        const colour = colours.get(key)
+        if (colour === undefined) return
+        if (ink === undefined) setPixel(img, left + x, row, colour)
+        else put(img, left + x, row, colour, p, ink)
+      })
+    }
+  })
+}
+
 function paintCurve (
   img: Image, p: Placement, points: Array<[number, number]>, span: number, colours: Map<string, number>, ink?: Ink
 ): void {
@@ -790,7 +850,8 @@ export function renderSkinnedLayers (options: SkinnedOptions): Layers {
   if (ink !== undefined && limbs !== undefined) ink.limbs = limbs
   placed.forEach((p, index) => {
     if (ink !== undefined) ink.index = index
-    if (p.points !== undefined) p.shown = paintAlong(img, p, colours, ink)
+    if (p.hang !== undefined) paintHanging(img, p, colours, ink)
+    else if (p.points !== undefined) p.shown = paintAlong(img, p, colours, ink)
     else if (p.curve !== undefined) paintCurve(img, p, p.curve.points, p.curve.span, colours, ink)
     else if ((asDrawn || options.rotation === 'clean') && p.angle !== 0) paintClean(img, p, colours, ink)
     else paint(img, p, colours, ink)

@@ -8,7 +8,15 @@ import { okLab } from './palette.ts'
 import type { Point } from './points.ts'
 
 export type Owned = Map<string, Set<number>>
-export type Bone = { name: string, a: Point, b: Point, width: number, start?: number }
+export type Bone = {
+  name: string
+  a: Point
+  b: Point
+  width: number
+  start?: number
+  seeds?: Point[]
+  area?: Point[]
+}
 
 const EDGE_COST = 8
 const FAR_START = 0.5
@@ -31,11 +39,15 @@ export function widthsOf (points: Record<string, Point>, tall: number): Record<s
   }
 }
 
-function line (a: Point, b: Point): Point[] {
+export function line (a: Point, b: Point): Point[] {
   const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])))
   return Array.from({ length: steps + 1 }, (_, i) => {
     return [Math.round(a[0] + (b[0] - a[0]) * i / steps), Math.round(a[1] + (b[1] - a[1]) * i / steps)]
   })
+}
+
+function seedsOf ({ a, b, seeds }: Bone): Point[] {
+  return seeds ?? line(a, b)
 }
 
 export function bonesOf (parts: Part[], points: Record<string, Point>, widths: Record<string, number>): Bone[] {
@@ -50,9 +62,11 @@ function isThread (owner: Int16Array, width: number, at: number): boolean {
   return ![[1, 1], [1, -1], [-1, 1], [-1, -1]].some(([dx, dy]) => same(dx, 0) && same(0, dy) && same(dx, dy))
 }
 
-function settleThreads (owner: Int16Array, width: number): void {
+function settleThreads (owner: Int16Array, width: number, bones: Bone[]): void {
   for (let round = 0; round < THREAD_ROUNDS; round++) {
-    const threads = [...owner.keys()].filter(at => owner[at] >= 0 && isThread(owner, width, at))
+    const threads = [...owner.keys()].filter(at => {
+      return owner[at] >= 0 && bones[owner[at]].seeds === undefined && isThread(owner, width, at)
+    })
     const thin = new Set(threads)
     const moves = threads.flatMap((at): [number, number][] => {
       const votes = new Map<number, number>()
@@ -65,6 +79,29 @@ function settleThreads (owner: Int16Array, width: number): void {
     })
     if (moves.length === 0) return
     for (const [at, to] of moves) owner[at] = to
+  }
+}
+
+function settleEnclosed (owner: Int16Array, width: number, bones: Bone[]): void {
+  const seen = new Set<number>()
+  const isSeeded = (index: number): boolean => index >= 0 && bones[index].seeds !== undefined
+  for (const start of owner.keys()) {
+    if (!isSeeded(owner[start]) || seen.has(start)) continue
+    const piece = [start]
+    const around = new Set<number>()
+    seen.add(start)
+    for (const at of piece) {
+      for (const next of [at - 1, at + 1, at - width, at + width]) {
+        const other = owner[next] ?? -1
+        if (!isSeeded(other)) around.add(other)
+        else if (!seen.has(next)) {
+          seen.add(next)
+          piece.push(next)
+        }
+      }
+    }
+    const [only, ...others] = around
+    if (others.length === 0 && only >= 0) for (const at of piece) owner[at] = only
   }
 }
 
@@ -84,7 +121,7 @@ function settleIslands (image: Image, owner: Int16Array, bones: Bone[]): void {
     }
     return found
   }
-  bones.forEach(({ a, b }, index) => flood(line(a, b).map(([x, y]) => y * width + x), index))
+  bones.forEach((bone, index) => flood(seedsOf(bone).map(([x, y]) => y * width + x), index))
   for (const start of owner.keys()) {
     const index = owner[start]
     if (index < 0 || seen[start] === 1) continue
@@ -118,8 +155,9 @@ export function cutParts (image: Image, bones: Bone[]): Owned {
   const cost = new Float64Array(width * height).fill(Infinity)
   const owner = new Int16Array(width * height).fill(-1)
   const open = new Set<number>()
-  bones.forEach(({ a, b, start = 0 }, index) => {
-    for (const [x, y] of line(a, b)) {
+  bones.forEach((bone, index) => {
+    const { start = 0 } = bone
+    for (const [x, y] of seedsOf(bone)) {
       if (getPixel(image, x, y) === TRANSPARENT) continue
       const at = y * width + x
       cost[at] = start
@@ -148,7 +186,8 @@ export function cutParts (image: Image, bones: Bone[]): Owned {
       }
     }
   }
-  settleThreads(owner, width)
+  settleThreads(owner, width, bones)
+  settleEnclosed(owner, width, bones)
   settleIslands(image, owner, bones)
   joinDetached(image, owner)
   const owned: Owned = new Map(bones.map(({ name }) => [name, new Set<number>()]))
@@ -159,6 +198,7 @@ export function cutParts (image: Image, bones: Bone[]): Owned {
 }
 
 const LAYERS: Record<string, number> = { shin: -1, foot: -2, thigh: 0, forearm: 1, upperArm: 0 }
+const CAPE_LAYERS: Record<ViewName, number> = { front: -60, frontSide: -60, side: -5, backSide: 3, back: 3 }
 const NEAR_IN: Record<ViewName, 'L' | 'R' | undefined> = {
   front: undefined, frontSide: 'R', side: 'R', backSide: 'R', back: undefined
 }
@@ -166,6 +206,7 @@ const NEAR_IN: Record<ViewName, 'L' | 'R' | undefined> = {
 export function layerOf (part: string, view: ViewName): number {
   if (part === 'torso') return 0
   if (part === 'head') return 5
+  if (part === 'cape') return CAPE_LAYERS[view]
   const side = part.slice(-1)
   const base = LAYERS[part.slice(0, -1)] ?? 0
   const near = NEAR_IN[view] === undefined || side === NEAR_IN[view]

@@ -119,6 +119,10 @@ images and marks the joints in pixels of each image:
   has (all views share 32), then import `inputs/points.json` into a new directory; it already names every view and its
   joints. Once the front, the side and the back are drawn, take `frontSide` and `backSide` out of that file unless you
   painted them: they are then built from the drawn views.
+- A cape becomes cloth when its corners are marked: `capeTopL` and `capeTopR` at the shoulders, `capeHemL` and
+  `capeHemR` at the hem, all four or none, each in at least one view, `L` on the character's own left. Mark the back
+  view, which the cape's colours are read from. The import writes the cloth into `motion.json` and `materials.json`. A
+  cape in the same colours as the body is cut badly: recolour it for the import, or draw the edges in `skin.json`.
 - A second import writes a new package: changes made by hand to `rig.json`, `mannequin.json`, `retarget.json` or
   `skin.json` of the first are not carried over.
 - The skin is `"asDrawn": true`: each sprite is kept as it stands in its view, with pivots at its two joints, up to 32

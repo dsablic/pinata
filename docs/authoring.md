@@ -936,7 +936,8 @@ and plume under `head`, so they turn with the spine and neck; a joint named nowh
 stiffens); `swing` does the same in walks, runs and turns only, on top of `amplitude` (1.8 and 2.5 make 4.5); `steady`
 holds a joint near its rest turn (0 free, 1 fixed) in everything but attacks; `offset` (fixed degrees `[x, y, z]` per
 joint), `variation`, `rate` and `stride` (0.5 to 2) are the other fields. A wrong joint name is reported with the file
-and path.
+and path. In a `swing` attack the arm that holds the weapon is never damped, and the weapon turns to point out of the
+fist, whatever angle it is carried at.
 
 ### Cape and cloth in a skinned character
 

@@ -1,6 +1,7 @@
 import { armsOf } from '../formats/rig.ts'
 import type { Arm } from '../formats/limbs.ts'
-import { apply, axisAngle, between, interpolate, multiply } from '../math/matrix.ts'
+import type { Rig } from '../formats/rig.ts'
+import { apply, axisAngle, between, IDENTITY, multiply, toQuaternion, transpose } from '../math/matrix.ts'
 import type { Matrix } from '../math/matrix.ts'
 import { length, normalize, sub } from '../math/vec.ts'
 import type { Vec3 } from '../math/vec.ts'
@@ -11,6 +12,9 @@ import { meanRotation } from './style.ts'
 const EASE_SECONDS = 0.4
 const TILT = axisAngle([1, 0, 0], -30 * Math.PI / 180)
 const SPREAD = 1
+const LEAST_REACH = 1e-3
+
+type Quaternion = [number, number, number, number]
 
 function smooth (u: number): number {
   const at = Math.min(1, Math.max(0, u))
@@ -26,41 +30,64 @@ function alongForearm (item: Vec3, forearm: Vec3): Matrix {
   return multiply(between(normalize(apply(pitched, item)), forearm), pitched)
 }
 
-function gripOf ({ joints, carried = [] }: Arm, { rest }: RetargetOptions): Matrix | undefined {
-  const [elbow, , hand] = joints.slice(-3)
-  const reaches = carried.map(joint => sub(rest[joint], rest[hand]))
-  if (reaches.length === 0) return undefined
+type Swinging = { elbow: string, wrist: string, grip: Matrix }
+
+export function swingingArm (rig: Rig): Arm | undefined {
+  const holding = armsOf(rig).filter(({ carried = [] }) => carried.length > 0)
+  return holding.find(({ side }) => side === 'right') ?? holding[0]
+}
+
+function swingingOf ({ frames: [first] }: PerformanceTake, { rig, rest }: RetargetOptions): Swinging | undefined {
+  const arm = swingingArm(rig)
+  if (arm === undefined) return undefined
+  const [elbow, wrist] = arm.joints.filter(joint => first.rotations[joint] !== undefined).slice(-2)
+  if (wrist === undefined) return undefined
+  const hand = arm.joints[arm.joints.indexOf(wrist) + 1] ?? wrist
+  const reaches = (arm.carried ?? []).map(joint => sub(rest[joint], rest[hand]))
   const item = reaches.reduce((far, one) => length(one) > length(far) ? one : far)
-  return alongForearm(normalize(item), normalize(sub(rest[hand], rest[elbow])))
+  if (length(item) < LEAST_REACH) return undefined
+  return { elbow, wrist, grip: alongForearm(normalize(item), normalize(sub(rest[hand], rest[elbow]))) }
+}
+
+function steadily (turns: Matrix[]): Quaternion[] {
+  return turns.reduce<Quaternion[]>((done, turn) => {
+    const [before, now] = [done.at(-1), toQuaternion(turn)]
+    const isTurnedOver = before !== undefined && now.reduce((sum, v, k) => sum + v * before[k], 0) < 0
+    return [...done, isTurnedOver ? now.map(v => -v) as Quaternion : now]
+  }, [])
+}
+
+function partOf ([w, x, y, z]: Quaternion, share: number): Matrix {
+  const sin = Math.hypot(x, y, z)
+  return sin < 1e-9 ? IDENTITY : axisAngle([x / sin, y / sin, z / sin], 2 * Math.atan2(sin, w) * share)
 }
 
 export function swungGrip (take: PerformanceTake, options: RetargetOptions): PerformanceTake {
+  const swinging = swingingOf(take, options)
+  if (swinging === undefined) return take
+  const { elbow, wrist, grip } = swinging
   const last = take.frames.length - 1
-  const ease = EASE_SECONDS * take.fps
-  const grips = armsOf(options.rig).flatMap(arm => {
-    const grip = gripOf(arm, options)
-    const [elbow, wrist] = arm.joints.slice(-3)
-    return grip === undefined ? [] : [{ elbow, wrist, grip }]
+  const ease = Math.min(EASE_SECONDS * take.fps, last / 2)
+  const held = take.frames.map(({ rotations }) => multiply(TILT, multiply(rotations[elbow], grip)))
+  const toHeld = held.map((_, i) => {
+    const near = meanRotation(held.slice(Math.max(0, i - SPREAD), i + SPREAD + 1))
+    return multiply(near, transpose(take.frames[i].rotations[wrist]))
   })
-  const swung = grips.map(({ elbow, wrist, grip }) => {
-    const held = take.frames.map(({ rotations }) => multiply(TILT, multiply(rotations[elbow], grip)))
-    const near = held.map((_, i) => held.slice(Math.max(0, i - SPREAD), i + SPREAD + 1))
-    return { wrist, held: near.map(meanRotation) }
-  })
+  const middle = Math.ceil(last / 2)
+  const turns = [...steadily(toHeld.slice(0, middle)), ...steadily(toHeld.slice(middle).reverse()).reverse()]
   const frames = take.frames.map((frame, i) => {
-    const share = smooth(Math.min(i, last - i) / ease)
-    const turned = swung.map(({ wrist, held }) => [wrist, interpolate(frame.rotations[wrist], held[i], share)])
-    return { ...frame, rotations: { ...frame.rotations, ...Object.fromEntries(turned) } }
+    const turn = partOf(turns[i], smooth(Math.min(i, last - i) / ease))
+    return { ...frame, rotations: { ...frame.rotations, [wrist]: multiply(turn, frame.rotations[wrist]) } }
   })
   return { ...take, frames }
 }
 
-export function withFreeArms (options: RetargetOptions): RetargetOptions {
+export function withFreeArm (options: RetargetOptions): RetargetOptions {
   const { style, rig } = options
-  if (style?.amplitude === undefined) return options
-  const holding = new Set(armsOf(rig).flatMap(({ joints, carried = [] }) => carried.length === 0 ? [] : joints))
+  const swinging = swingingArm(rig)
+  if (style?.amplitude === undefined || swinging === undefined) return options
   const amplitude = Object.fromEntries(Object.entries(style.amplitude).map(([joint, scale]) => {
-    return [joint, holding.has(joint) ? Math.max(1, scale) : scale]
+    return [joint, swinging.joints.includes(joint) ? Math.max(1, scale) : scale]
   }))
   return { ...options, style: { ...style, amplitude } }
 }

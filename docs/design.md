@@ -656,8 +656,8 @@ Plan: [page world](plans/2026-10-31-page-world.md).
   `variation` adds a fixed, seeded offset of up to that many degrees to every aimed or turned joint, so two characters
   with one style still differ; `rate` scales playback speed and `stride` the length of the path.
 - `swing` multiplies `amplitude` in walks, runs and turns only. A swing wide enough for a small walk brings an idle
-  hand up to the face and turns a punch into flailing; `amplitude` still scales every take but the arm that swings a
-  weapon.
+  hand up to the face and turns a punch into flailing; `amplitude` still scales every take, but does not damp the arm
+  that swings a weapon.
 - `steady` turns a joint toward its rest turn by that share (0 free, 1 fixed) in every take but attacks. A held item
   is drawn at one angle, and each take holds the wrist at another.
 - The mean rotation is the normalized sum of the quaternions, each turned to the first one's hemisphere.
@@ -901,7 +901,11 @@ Plan: [page world](plans/2026-10-31-page-world.md).
 - A swing turns what the hand holds (`grip.ts`). Rigid at its carried angle, an axe carried upright hung down with the
   arm overhead and pointed behind the dwarf as the arm came through. In the take the item points along the forearm,
   tilted 30 degrees back against the swing, eased in and out over 0.4 s; the grip is averaged over three frames, as
-  the captured forearm turns 94 degrees in one. A style that damps the holding arm does not damp its swing.
+  the captured forearm turns 94 degrees in one. The turn in and the turn out each keep to one way round: the shortest
+  way changes sides from one frame to the next where the carried and the swung direction are opposite. Style
+  amplitudes below 1 on the holding arm count as 1 in its swing.
+- One arm swings: the right one if it holds something, else the left, with the take mirrored, as the captured chop is
+  led by the right hand. What the other hand holds keeps its angle.
 - A jump takes about 1.1 s from command to the end of its landing (the crouch at most 0.4 s, against the dip's
   0.18 s), so a character plans fewer jumps in a given time than with the dip.
 - Known limits: a fall that starts during a take's crouch, or a flight that overruns `arc.seconds`, loses the

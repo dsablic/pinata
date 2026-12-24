@@ -155,6 +155,16 @@ function mirrored (frame: BodyFrame, mirror: Mirror): BodyFrame {
   return { ...frame, rotations, clearance, contact: mirror.legs.map(k => frame.contact[k]) }
 }
 
+export function mirroredTake (frames: BodyFrame[], mirror: Mirror): BodyFrame[] {
+  return frames.map(frame => {
+    const { position, yaw, velocity, angularVelocity } = frame.root
+    const root = {
+      position: flipped(position), yaw: -yaw, velocity: flipped(velocity), angularVelocity: -angularVelocity
+    }
+    return { ...mirrored(frame, mirror), root }
+  })
+}
+
 function flipped (v: Vec3): Vec3 {
   return [-v[0], v[1], v[2]]
 }

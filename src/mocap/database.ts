@@ -6,11 +6,11 @@ import {
 } from './retarget.ts'
 import type { BodyFrame, Hierarchy, RetargetOptions } from './retarget.ts'
 import { GAITS, PERFORMANCE_KINDS } from './clip.ts'
-import { closedCycle, cycleOf, mirrorOf, symmetricCycle } from './cycle.ts'
+import { closedCycle, cycleOf, mirroredTake, mirrorOf, symmetricCycle } from './cycle.ts'
 import { loopedFrames } from './performance.ts'
 import { applyStyle } from './style.ts'
 import { composedAttack } from './attack.ts'
-import { swungGrip, withFreeArms } from './grip.ts'
+import { swingingArm, swungGrip, withFreeArm } from './grip.ts'
 import type { AttackKind, Clip, Gait, PerformanceKind } from './clip.ts'
 import { turnBetween, turnToLocal } from '../world/yaw.ts'
 
@@ -242,14 +242,26 @@ function performanceOf (clip: Performed, options: RetargetOptions): PerformanceT
   return { name: clip.name, kind: clip.kind, fps: clip.fps, frames: played, ...attack }
 }
 
+function swingOf (clip: Performed, options: RetargetOptions): PerformanceTake {
+  const free = withFreeArm(options)
+  const mirror = swingingArm(options.rig)?.side === 'left'
+    ? mirrorOf(options.rig, aimedDirections(options))
+    : undefined
+  if (mirror === undefined) return swungGrip(performanceOf(clip, free), options)
+  const plain = performanceOf(clip, { ...options, style: undefined })
+  const frames = mirroredTake(plain.frames, mirror)
+  if (free.style !== undefined) applyStyle(frames, free.style, clip.kind)
+  return swungGrip({ ...plain, frames }, options)
+}
+
 function performancesOf (clips: Clip[], options: RetargetOptions, attack: AttackKind): PerformanceTake[] {
   const takes = clips.filter(isPerformance).map(clip => {
-    return performanceOf(clip, clip.attack === 'swing' ? withFreeArms(options) : options)
+    return clip.attack === 'swing' ? swingOf(clip, options) : performanceOf(clip, options)
   })
   const others = takes.filter(take => take.kind !== 'attack')
   const own = takes.find(take => take.attack === attack) ?? composedAttack(others, options, attack)
   if (own === undefined) return others
-  return [...others, own.attack === 'swing' ? swungGrip(own, options) : own]
+  return [...others, own]
 }
 
 export function gaitSpeeds (clips: Clip[], options: RetargetOptions): GaitSpeeds {

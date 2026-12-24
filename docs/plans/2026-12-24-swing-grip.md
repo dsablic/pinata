@@ -8,8 +8,8 @@ and when the arm comes through, it points behind the dwarf. The owner saw no swi
 
 - In a `swing` attack the item leaves its carried angle and points out of the fist along the forearm, tilted back
   against the swing. It eases in before the arm is up and back out before the take ends.
-- The rule is for any item on any arm that carries one, imported or not. Its direction is from the hand to the
-  carried joint farthest from it.
+- The rule is for whatever the swinging arm carries, imported or not: the right arm, or the left if only it carries
+  something, with the take mirrored. The item's direction is from the hand to the carried joint farthest from it.
 - Casts, thrusts, punches and all other takes keep the carried angle.
 
 ## Gates (fixed before building)
@@ -50,3 +50,4 @@ sword swept 13 degrees.
 | Judged | **missed**: the new swing in 44 of 72 answers (61%), the old in 4, 24 cannot tell; controls held. One of the three judges answered can't tell to every question; the other two picked the new swing in 44 of 48 |
 
 - The imported knight seen from the back right is the one pair in which the old attack was preferred.
+- A weapon in the left hand meets the measured gates, and one carried at any angle in the side plane meets Smooth.

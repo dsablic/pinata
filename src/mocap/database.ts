@@ -11,7 +11,7 @@ import { loopedFrames } from './performance.ts'
 import { applyStyle } from './style.ts'
 import { composedAttack } from './attack.ts'
 import { swingingArm, swungGrip, withFreeArm } from './grip.ts'
-import { phasedPunch, phasedSwing } from './phases.ts'
+import { phasedPunch } from './phases.ts'
 import type { AttackKind, Clip, Gait, PerformanceKind } from './clip.ts'
 import { turnBetween, turnToLocal } from '../world/yaw.ts'
 
@@ -45,7 +45,7 @@ export type PerformanceTake = {
   fps: number
   frames: BodyFrame[]
   attack?: AttackKind
-  strike?: { from: number, to: number, settled: number }
+  holdsFeet?: boolean
 }
 export type JumpPhases = { start: number, crouch: number, launch: number, land: number, settle: number }
 export type Intent = 'brake' | 'start' | 'turn'
@@ -249,11 +249,11 @@ function swingOf (clip: Performed, options: RetargetOptions): PerformanceTake {
   const mirror = swingingArm(options.rig)?.side === 'left'
     ? mirrorOf(options.rig, aimedDirections(options))
     : undefined
-  if (mirror === undefined) return swungGrip(phasedSwing(performanceOf(clip, free), options), options)
+  if (mirror === undefined) return swungGrip(performanceOf(clip, free), options)
   const plain = performanceOf(clip, { ...options, style: undefined })
   const frames = mirroredTake(plain.frames, mirror)
   if (free.style !== undefined) applyStyle(frames, free.style, clip.kind)
-  return swungGrip(phasedSwing({ ...plain, frames }, options), options)
+  return swungGrip({ ...plain, frames }, options)
 }
 
 function performancesOf (clips: Clip[], options: RetargetOptions, attack: AttackKind): PerformanceTake[] {

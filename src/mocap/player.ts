@@ -79,6 +79,7 @@ const SYNC = 0.12
 const SLOWING_SPEED = 0.1
 const TURNING_RADIANS = 0.2
 const HOLD_HEIGHT = 0.025
+const SET_DOWN_SHARE = 0.3
 const SWING_CLEARANCE = 0.03
 const CLEARANCE_SPEED = 0.4
 const PIN_HEIGHT = 0.021
@@ -548,6 +549,22 @@ export function createPlayer (options: PlayerOptions, start: { position: Vec3, y
     return { ankle: [placed.ankle[0], placed.ankle[1] - gap, placed.ankle[2]], rotation: placed.rotation }
   }
 
+  const setDown = (foot: Foot, placed: Placed, k: number): Placed => {
+    const ends = soles(placed.ankle, placed.rotation, k)
+    const [heelUp, toeUp] = [ends.heel, ends.toe].map(heightAboveGround)
+    if (Math.max(heelUp, toeUp) <= HOLD_HEIGHT) return placed
+    const along = apply(placed.rotation, toeOffset[k])
+    const yaw = Math.atan2(along[0], along[2]) - Math.atan2(toeOffset[k][0], toeOffset[k][2])
+    const flat = tilted(placed.ankle, yawMatrix(yaw), k, 1)
+    const rotation = interpolate(placed.rotation, flat, SET_DOWN_SHARE)
+    const ankle = heelUp > toeUp ? sub(add(placed.ankle, along), apply(rotation, toeOffset[k])) : placed.ankle
+    const set = soles(ankle, rotation, k)
+    foot.heel = set.heel
+    foot.toe = set.toe
+    foot.frozen = rotation
+    return { ankle, rotation }
+  }
+
   const placeFoot = (k: number, animated: Vec3, local: Matrix, contact: boolean): Placed => {
     const foot = feet[k]
     foot.prior = foot.last
@@ -559,7 +576,10 @@ export function createPlayer (options: PlayerOptions, start: { position: Vec3, y
     if (fallSpeed === undefined) followGround(foot, world, rotation, k)
     const target: Placed = { ankle: [world[0], foot.reference + height, world[2]], rotation }
     foot.target = target
-    if (performing?.take.strike !== undefined && foot.last !== undefined && isHeld(foot)) return foot.last
+    if (performing?.take.holdsFeet === true && foot.last !== undefined && isHeld(foot)) {
+      foot.last = setDown(foot, foot.last, k)
+      return foot.last
+    }
     const released = easeRelease(foot, target, k)
     const lastSoles = foot.last === undefined ? undefined : soles(foot.last.ankle, foot.last.rotation, k)
     const held = holdEnds(foot, target, released, contact, lastSoles, k)
@@ -772,7 +792,7 @@ export function createPlayer (options: PlayerOptions, start: { position: Vec3, y
   const perform = (kind: PerformanceKind): boolean => {
     const take = database.performances.find(own => own.kind === kind)
     if (take === undefined || performing !== undefined || jump !== undefined || fallSpeed !== undefined) return false
-    command = { ...command, speed: 0 }
+    command = { speed: 0, heading: take.holdsFeet === true ? body.yaw : command.heading }
     startBlend()
     performing = { take, t: 0, lap: 0 }
     return true

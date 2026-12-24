@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { takeOf } from '../src/export/record.ts'
-import type { Moment, Subject } from '../src/export/record.ts'
 import { loadCharacter } from '../src/formats/character.ts'
 import type { Character } from '../src/formats/character.ts'
 import { validateClip } from '../src/mocap/clip.ts'
@@ -51,19 +49,11 @@ export function ownRetargeting (name: string): any {
   return readJson(join('examples', name, 'retarget.json'))
 }
 
+export const STRUCK = 44
+
 export function retargetOptions (name: string, style?: MotionStyle): RetargetOptions {
   const { rig, mannequin } = character(name)
   const own = ownRetargeting(name)
   const map = mergeRetargeting(sharedRetargeting, own)
   return { rig, rest: restPose(mannequin), mannequin, map, style: style ?? own.style }
-}
-
-export function struckFrame (subject: Subject): number {
-  const { strike } = subject.member.capture!.performances.find(own => own.kind === 'attack')!
-  return Math.round((strike!.to + strike!.settled) / 2)
-}
-
-export function struckMoment (subject: Subject): Moment {
-  const { frames, from } = takeOf(subject, 'attack')
-  return frames[from + struckFrame(subject)]
 }

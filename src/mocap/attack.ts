@@ -14,27 +14,38 @@ import type { BodyFrame, RetargetOptions } from './retarget.ts'
 type Reach = { upper: Vec3, fore: Vec3 }
 type Key = { at: number, lean: number, arms: 'base' | 'draw' | 'strike' }
 type Gesture = { draw: Reach, strike: Reach }
-type Plan = { lead: Gesture, other?: Gesture, point?: Vec3 }
+type Plan = Gesture & { keys: Key[], arms: (arms: Arm[]) => Arm[], point?: Vec3, holdsFeet?: boolean }
 
 const DEGREES = Math.PI / 180
-const KEYS: Key[] = [
-  { at: 0, lean: 0, arms: 'base' },
-  { at: 0.5, lean: -8, arms: 'draw' },
-  { at: 0.6, lean: -8, arms: 'draw' },
-  { at: 0.725, lean: 10, arms: 'strike' },
-  { at: 1, lean: 10, arms: 'strike' },
-  { at: 1.45, lean: 0, arms: 'base' }
-]
+const CAST_SECONDS = [0.35, 0.45, 0.6, 0.95, 1.5]
+const THRUST_SECONDS = [0.5, 0.6, 0.725, 1, 1.45]
 const STRIKE: Reach = { upper: [-0.12, 0.15, 1], fore: [-0.12, 0.2, 1] }
 const PLANS: Partial<Record<AttackKind, Plan>> = {
   cast: {
-    lead: { draw: { upper: [0.6, 0.35, -0.5], fore: [-0.15, 1, 0.1] }, strike: STRIKE },
-    other: {
-      draw: { upper: [0.5, -0.7, 0.4], fore: [0.3, -0.1, 1] },
-      strike: { upper: [0.6, -0.7, -0.4], fore: [0.6, -0.75, 0.1] }
-    }
+    keys: keysAt(CAST_SECONDS),
+    draw: { upper: [0.35, -0.55, -0.75], fore: [0.1, 0.85, 0.5] },
+    strike: STRIKE,
+    arms: arms => arms
   },
-  thrust: { lead: { draw: { upper: [0.2, -0.6, -0.75], fore: [0, 0.1, 1] }, strike: STRIKE }, point: [0, 0.05, 1] }
+  thrust: {
+    keys: keysAt(THRUST_SECONDS),
+    draw: { upper: [0.2, -0.6, -0.75], fore: [0, 0.1, 1] },
+    strike: STRIKE,
+    arms: arms => [weaponArm(arms)],
+    point: [0, 0.05, 1],
+    holdsFeet: true
+  }
+}
+
+function keysAt ([drawn, loosed, struck, settled, ended]: number[]): Key[] {
+  return [
+    { at: 0, lean: 0, arms: 'base' },
+    { at: drawn, lean: -8, arms: 'draw' },
+    { at: loosed, lean: -8, arms: 'draw' },
+    { at: struck, lean: 10, arms: 'strike' },
+    { at: settled, lean: 10, arms: 'strike' },
+    { at: ended, lean: 0, arms: 'base' }
+  ]
 }
 
 function weaponArm (arms: Arm[]): Arm {
@@ -98,19 +109,17 @@ export function composedAttack (
   if (plan === undefined || idle === undefined) return undefined
   const all = armsOf(options.rig)
   if (all.length === 0) return undefined
-  const lead = weaponArm(all)
+  const arms = plan.arms(all)
   const turnsOf = (pose: 'draw' | 'strike'): Record<string, Matrix> => {
-    return Object.assign({}, ...all.map(arm => {
-      const gesture = arm === lead ? plan.lead : plan.other
-      return gesture === undefined ? {} : armTurns(arm, gesture[pose], options)
-    }), pointed(lead, plan.point, options))
+    return Object.assign({}, ...arms.flatMap(arm => {
+      return [armTurns(arm, plan[pose], options), pointed(arm, plan.point, options)]
+    }))
   }
-  const keys = KEYS.map(key => ({ ...key, turns: turnsOf(key.arms === 'draw' ? 'draw' : 'strike') }))
+  const keys = plan.keys.map(key => ({ ...key, turns: turnsOf(key.arms === 'draw' ? 'draw' : 'strike') }))
   const chest = Object.entries(options.map.turn).find(([joint]) => options.map.span?.[joint] !== undefined)?.[0]
   const torso = chest === undefined ? [] : [chest, spanKey(chest)]
-  const count = Math.round(KEYS[KEYS.length - 1].at * idle.fps) + 1
+  const count = Math.round(keys[keys.length - 1].at * idle.fps) + 1
   const loop = idle.frames.length - 1
   const frames = Array.from({ length: count }, (_, k) => frameAt(k / idle.fps, idle.frames[k % loop], keys, torso))
-  const [from, to, settled] = [2, 3, 4].map(k => Math.round(KEYS[k].at * idle.fps))
-  return { name: `attack-${attack}`, kind: 'attack', fps: idle.fps, frames, attack, strike: { from, to, settled } }
+  return { name: `attack-${attack}`, kind: 'attack', fps: idle.fps, frames, attack, holdsFeet: plan.holdsFeet }
 }

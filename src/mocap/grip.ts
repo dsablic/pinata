@@ -8,16 +8,11 @@ import { cross, dot, length, normalize, sub } from '../math/vec.ts'
 import type { Vec3 } from '../math/vec.ts'
 import { edgeOf, hasEdge, tipOf } from '../motion/held.ts'
 import type { PerformanceTake } from './database.ts'
-import { assemble, hierarchyOf } from './retarget.ts'
-import type { BodyFrame, RetargetOptions } from './retarget.ts'
+import type { RetargetOptions } from './retarget.ts'
 import { meanRotation } from './style.ts'
 
 const EASE_SECONDS = 0.4
-const LAG = -30
-const LANDED = -10
-const LEAST_LANDED = -70
-const LANDED_STEP = 5
-const SNAP_LEAD = 2
+const TILT = axisAngle([1, 0, 0], -30 * Math.PI / 180)
 const SPREAD = 1
 const ACROSS: Vec3 = [1, 0, 0]
 const LEAST_ACROSS = 0.2
@@ -33,38 +28,7 @@ function alongForearm (item: Vec3, forearm: Vec3): Matrix {
   return multiply(between(normalize(apply(pitched, item)), forearm), pitched)
 }
 
-function tilt (degrees: number): Matrix {
-  return axisAngle(ACROSS, degrees * Math.PI / 180)
-}
-
-function tiltAt ({ strike }: PerformanceTake, i: number, landing: number): Matrix {
-  const from = (strike?.from ?? 0) - SNAP_LEAD
-  const landed = strike === undefined ? 0 : smoothstep((i - from) / (strike.to - from))
-  return tilt(LAG + (landing - LAG) * landed)
-}
-
-function landingOf ({ frames, strike }: PerformanceTake, swinging: Swinging, options: RetargetOptions): number {
-  if (strike === undefined) return LAG
-  const hierarchy = hierarchyOf(options.rig, options.map)
-  const { wrist, carried } = swinging
-  const isClear = (degrees: number): boolean => frames.slice(strike.to, strike.settled + 1).every(frame => {
-    const held = aimed(frame, tilt(degrees), swinging)
-    const { pose } = assemble({ ...frame, rotations: { ...frame.rotations, [wrist]: held } }, options, hierarchy)
-    return carried.every(joint => pose[joint][1] >= 0)
-  })
-  let landing = LANDED
-  while (landing > LEAST_LANDED && !isClear(landing)) landing -= LANDED_STEP
-  return landing
-}
-
-function aimed ({ rotations }: BodyFrame, tilted: Matrix, { elbow, grip, item, edge }: Swinging): Matrix {
-  const held = multiply(tilted, multiply(rotations[elbow], grip))
-  return edge === undefined ? held : edgeAhead(held, item, edge)
-}
-
-type Swinging = {
-  elbow: string, wrist: string, carried: string[], grip: Matrix, item: Vec3, edge: Vec3 | undefined
-}
+type Swinging = { elbow: string, wrist: string, grip: Matrix, item: Vec3, edge: Vec3 | undefined }
 
 function edgeAhead (held: Matrix, item: Vec3, edge: Vec3): Matrix {
   const haft = apply(held, item)
@@ -91,7 +55,7 @@ function swingingOf ({ frames: [first] }: PerformanceTake, options: RetargetOpti
   if (tip === undefined) return undefined
   const item = normalize(sub(rest[tip], rest[hand]))
   const edge = hasEdge(rest, hand, tip, carried) ? normalize(edgeOf(rest, hand, tip, carried)) : undefined
-  return { elbow, wrist, carried, grip: alongForearm(item, normalize(sub(rest[hand], rest[elbow]))), item, edge }
+  return { elbow, wrist, grip: alongForearm(item, normalize(sub(rest[hand], rest[elbow]))), item, edge }
 }
 
 function steadily (turns: Matrix[]): Quaternion[] {
@@ -110,11 +74,13 @@ function partOf ([w, x, y, z]: Quaternion, share: number): Matrix {
 export function swungGrip (take: PerformanceTake, options: RetargetOptions): PerformanceTake {
   const swinging = swingingOf(take, options)
   if (swinging === undefined) return take
-  const { wrist } = swinging
-  const landing = landingOf(take, swinging, options)
+  const { elbow, wrist, grip, item, edge } = swinging
   const last = take.frames.length - 1
   const ease = Math.min(EASE_SECONDS * take.fps, last / 2)
-  const held = take.frames.map((frame, i) => aimed(frame, tiltAt(take, i, landing), swinging))
+  const held = take.frames.map(({ rotations }) => {
+    const aimed = multiply(TILT, multiply(rotations[elbow], grip))
+    return edge === undefined ? aimed : edgeAhead(aimed, item, edge)
+  })
   const toHeld = held.map((_, i) => {
     const near = meanRotation(held.slice(Math.max(0, i - SPREAD), i + SPREAD + 1))
     return multiply(near, transpose(take.frames[i].rotations[wrist]))

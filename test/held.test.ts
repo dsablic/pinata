@@ -5,23 +5,19 @@ import { takeOf } from '../src/export/record.ts'
 import { heldItems } from '../src/motion/held.ts'
 import type { Held } from '../src/motion/held.ts'
 import { freshPainting, paintSprite, spriteBox } from '../src/page/sprite.ts'
-import { add, sub } from '../src/math/vec.ts'
+import { add } from '../src/math/vec.ts'
 import type { Vec3 } from '../src/math/vec.ts'
-import { project } from '../src/raster/camera.ts'
 import { gripFilled } from '../src/style/views.ts'
 import { subjectFor } from '../src/tool/subject.ts'
 import { turnToWorld } from '../src/world/yaw.ts'
-import { character, struckFrame } from './mocap-fixtures.ts'
+import { character, STRUCK } from './mocap-fixtures.ts'
 
 const PX = 28
 
 const subject = subjectFor(join('examples', 'dwarf'))
-const { frames, from } = takeOf(subject, 'attack')
-const struck = from + struckFrame(subject)
+const { frames } = takeOf(subject, 'attack')
 
-type Drawn = { handle: number[][], blade: number[][], along: number[] }
-
-function footprintsAt (yaw: number, held: Held, frame = frames[struck]): Drawn {
+function footprintsAt (yaw: number, held: Held, frame = frames[STRUCK]): { handle: number[][], blade: number[][] } {
   const by = yaw - Math.PI / 2
   const about = (at: Vec3): Vec3 => turnToWorld(at, by)
   const joints = Object.fromEntries(Object.entries(frame.joints).map(([name, at]) => [name, about(at)]))
@@ -34,9 +30,7 @@ function footprintsAt (yaw: number, held: Held, frame = frames[struck]): Drawn {
   const cells = (name: string): number[][] => {
     return parts.find(part => part.name === name)!.footprint!.map(i => [i % box.width, Math.floor(i / box.width)])
   }
-  const [hand, tip] = [held.hand, held.tip].map(joint => project(box, sub(joints[joint], placed.anchor)))
-  const reach = Math.hypot(tip.x - hand.x, tip.y - hand.y)
-  return { handle: cells('handle'), blade: cells('blade'), along: [(tip.x - hand.x) / reach, (tip.y - hand.y) / reach] }
+  return { handle: cells('handle'), blade: cells('blade') }
 }
 
 function middle (cells: number[][], k: number): number {
@@ -46,11 +40,10 @@ function middle (cells: number[][], k: number): number {
 test('the blade of a struck axe is drawn below its haft and at its end, from both sides', () => {
   const { mannequin, rig } = character('dwarf')
   const [held] = heldItems(mannequin, rig)
-  for (const yaw of [Math.PI / 2, Math.PI / 4, -Math.PI / 2, -Math.PI / 4]) {
-    const { handle, blade, along } = footprintsAt(yaw, held)
+  for (const [yaw, ahead] of [[Math.PI / 2, 1], [Math.PI / 4, 1], [-Math.PI / 2, -1], [-Math.PI / 4, -1]]) {
+    const { handle, blade } = footprintsAt(yaw, held)
     assert.ok(middle(blade, 1) > middle(handle, 1) + 1.5, `yaw ${yaw}: the blade is not below the haft`)
-    const reachOf = ([x, y]: number[]): number => x * along[0] + y * along[1]
-    const [haftEnd, bladeEnd] = [handle, blade].map(cells => Math.max(...cells.map(reachOf)))
+    const [haftEnd, bladeEnd] = [handle, blade].map(cells => Math.max(...cells.map(([x]) => x * ahead)))
     assert.ok(Math.abs(haftEnd - bladeEnd) <= 3, `yaw ${yaw}: the haft ends at ${haftEnd}, the blade at ${bladeEnd}`)
   }
 })
@@ -58,7 +51,7 @@ test('the blade of a struck axe is drawn below its haft and at its end, from bot
 test('an axe that points at the camera keeps its blade at the end of its haft', () => {
   const { mannequin, rig } = character('dwarf')
   const [held] = heldItems(mannequin, rig)
-  for (const at of [struck - 2, struck, struck + 2]) {
+  for (const at of [60, 65, 70]) {
     const { handle, blade } = footprintsAt(0, held, frames[at])
     const [haftEnd, bladeEnd] = [handle, blade].map(cells => Math.max(...cells.map(([, y]) => y)))
     assert.ok(haftEnd - bladeEnd <= 3, `frame ${at}: the haft ends at row ${haftEnd}, the blade at ${bladeEnd}`)

@@ -895,14 +895,16 @@ Plan: [page world](plans/2026-10-31-page-world.md).
 - Attacks: the database keeps the one attack take that suits the character (`buildDatabase(..., attack)`). A captured
   take with that `attack` is used; for `cast` and `thrust`, which the CMU library does not hold in a form the
   performance model plays (see below), one is composed from the idle (`attack.ts`): from the idle's own frames, the
-  arms are aimed to key poses and blended with smoothstep: drawn back (0.5 s, held to 0.6 s), struck forward (0.725
-  s), held (to 1 s) and back to the idle (1.45 s), with the torso leaning back 8 degrees on the draw and forward 10 on
-  the strike. In a cast the leading hand gathers high beside the head and sweeps forward while the other opens low;
-  both hands pushed forward read as a double punch. A thrust moves the arm that carries something (else the right) and
-  points what it holds ahead: at its carried angle a sword pointed at the sky.
-- The captured punch is a run of alternating jabs. `phasedPunch` keeps one: the jab whose wrist moves fastest between
-  its furthest point back and its furthest point ahead, in either arm. The wind-up blends from the take's first pose
-  to the drawn one, the strike follows the capture, and the held blow gives way by 6%, so it does not freeze.
+  arms are aimed to key poses and blended with smoothstep, with the torso leaning back 8 degrees on the draw and
+  forward 10 on the strike. A cast moves both arms: drawn back (0.35 s, held to 0.45 s), struck forward (0.6 s), held
+  (to 0.95 s) and back to the idle (1.5 s). A cast with a gesture of its own, one hand gathering high while the other
+  opens low, was not preferred by the owner. A thrust moves the arm that carries something (else the right) and points
+  what it holds ahead: at its carried angle a sword pointed at the sky. Its keys are at 0.5, 0.6, 0.725, 1 and 1.45 s.
+- The captured punch is a run of alternating jabs. `phasedPunch` (`phases.ts`) keeps one: the jab whose wrist moves
+  fastest between its furthest point back and its furthest point ahead, in either arm. It is timed in phases: wind-up
+  0.34 s, held draw 0.09 s, strike 0.13 s, held blow 0.21 s, recovery 0.34 s. The wind-up blends from the take's first
+  pose to the drawn one; in the strike the hand moves by distance along the captured path, gathering speed (the share
+  to the power 1.5); and the held blow gives way by 6%, so it does not freeze.
 - A swing turns what the hand holds (`grip.ts`). Rigid at its carried angle, an axe carried upright hung down with the
   arm overhead and pointed behind the dwarf as the arm came through. In the take the item points along the forearm,
   tilted 30 degrees back against the swing, eased in and out over 0.4 s; the grip is averaged over three frames, as
@@ -913,21 +915,14 @@ Plan: [page world](plans/2026-10-31-page-world.md).
   haft alone struck the dwarf's axe with the blade up. The edge is the sum of the carried joints' offsets from the
   line through hand and tip, so a crossguard, which reaches both ways, makes none. The tip is the far end of the part
   the hand lies on: the farthest joint can be a corner of the blade.
-- A swing is timed in phases (`phases.ts`): wind-up 0.54 s, held top 0.13 s, strike 0.17 s, held blow 0.25 s, recovery
-  0.38 s. The capture is a person at a chore: a lift given up halfway, a strike in three frames and a second of
-  fidgeting. The poses stay the capture's; only when they are shown changes. The phases are found on the path of the
-  wrist that leads: the strike is its fastest fall, the top its highest point in the 0.7 s before that, the wind-up
-  starts at its last low point in the 0.7 s before, and the blow is where it slows below a fifth of its fastest for
-  two steps, as a capture can repeat a frame. Between them the hand moves by distance along its path, not by the
-  capture's clock, so the wind-up is even and the strike gathers speed (the share to the power 1.5). The held blow
-  plays three captured frames slowly, as a frozen body reads as a stopped program. The recovery blends straight to the
-  take's last pose.
-- A foot that stands when an attack begins stays where it is until the attack ends, and the leg reaches it by IK. The
-  change from the idle's stance to the capture's made both feet shuffle through the wind-up and the strike, and the
-  captured boxer steps between jabs.
-- The take keeps the frames of its strike. The grip uses them to snap the item from 30 degrees behind the forearm to 10
-  over the strike and the two frames before it: at a steady 30 the weapon still pointed above the hand at the blow. A
-  weapon that would reach into the ground during the held blow keeps more of its tilt.
+- A swing keeps the capture's own timing and steps. Timed in phases like the punch, with the item snapping forward at
+  the blow and the feet held, it met its measured gates and the owner preferred the capture in every pair where they
+  saw a difference.
+- A take that `holdsFeet` (the punch and the thrust) keeps a foot that touches the ground where it is, unless the leg
+  cannot reach it, and the leg follows by IK: the captured boxer steps between jabs. A foot caught on its heel or toe,
+  as in an attack begun in a walk, turns about that end until it stands flat. The foot's target still follows the
+  take, so it is let go from the right place, and the body keeps the way it faces when the take begins, as a turn over
+  held feet twists the legs. The swing keeps its feet free: holding them takes away the captured step into the blow.
 - One arm swings: the right one if it holds something, else the left, with the take mirrored, as the captured chop is
   led by the right hand. What the other hand holds keeps its angle.
 - A jump takes about 1.1 s from command to the end of its landing (the crouch at most 0.4 s, against the dip's

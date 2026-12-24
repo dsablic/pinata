@@ -31,6 +31,8 @@ import type { Normalised, NormalisedView, Source } from './normalise.ts'
 import { coloursIn, okLab, paletteOf } from './palette.ts'
 import type { Marks, MarkedView, Point } from './points.ts'
 import { medianOf } from './samples.ts'
+import { carries, swingStyle } from './swing.ts'
+import type { Arm } from './swing.ts'
 import { heldTogether, turnedFrom, turnedView } from './turned.ts'
 import type { Bones, Drawn, Turned } from './turned.ts'
 
@@ -43,6 +45,7 @@ export type Imported = {
   views: Partial<Record<ViewName, Image>>
   normalised: Normalised
   hidden: Hidden[]
+  carrying: Arm[]
   copied: Partial<Record<ViewName, ViewName>>
   turned: Partial<Record<ViewName, Turned>>
   guides: Partial<Record<ViewName, Guide>>
@@ -56,7 +59,8 @@ const SIDE = VIEWS.indexOf('side')
 const TOO_THIN = 'the art there is too thin for this height; set a larger "height" or draw that part wider'
 const OUTLINED_SHARE = 0.7
 const SOLE_REACH = 3
-const ARMS = ['L', 'R'].map(side => {
+const SIDES: Arm[] = ['L', 'R']
+const ARMS = SIDES.map(side => {
   return { root: `shoulder${side}`, body: 'chest', carries: [`elbow${side}`, `wrist${side}`, `hand${side}`] }
 })
 const SOLE_SHARE = 0.1
@@ -149,7 +153,7 @@ function linesOf (arts: Art[], letters: Map<number, string>): string[] {
   return [outline, ...others].map(rgb => letters.get(rgb) as string)
 }
 
-type CutView = Drawn & { hidden: Hidden[] }
+type CutView = Drawn & { hidden: Hidden[], carrying: Arm[] }
 
 function cutView (view: ViewName, art: Art, joints: Joints, letters: Map<number, string>): CutView {
   const { image, placed: { points, centre, ground }, widths } = art
@@ -183,7 +187,11 @@ function cutView (view: ViewName, art: Art, joints: Joints, letters: Map<number,
     const [x, y] = local(fitted[a])
     return [name, new Set([...invented.keys()].map(pointOf).map(at => keyOf(at[0] - x, at[1] - y)))]
   }))
-  return { parts: Object.fromEntries(sprites), hidden, joints: drawnAt, guessed }
+  const carrying = SIDES.filter(arm => {
+    const forearm = filled.find(({ name }) => name === `forearm${arm}`) as Filled
+    return carries([...forearm.own.keys()].map(pointOf), drawnAt, arm)
+  })
+  return { parts: Object.fromEntries(sprites), hidden, joints: drawnAt, guessed, carrying }
 }
 
 type Placeable = Pick<CutView, 'parts' | 'joints'>
@@ -366,7 +374,9 @@ function redrawOf (marks: Marks, arts: Map<ViewName, Art>, guides: Guides, given
   const own = Object.keys(given).length > 0 ? { widths: given } : {}
   const drawn = [...arts].map(([view, { placed: { points } }]) => [view, { image: `${view}.png`, points, ...own }])
   const guided = Object.entries(guides).map(([view, { points }]) => [view, { image: guideName(view), points, ...own }])
-  return { name: marks.name, views: Object.fromEntries([...drawn, ...guided]) }
+  const { name, carrying } = marks
+  const held = carrying === undefined ? {} : { carrying }
+  return { name, ...held, views: Object.fromEntries([...drawn, ...guided]) }
 }
 
 type Sized = ReturnType<typeof sized>
@@ -382,9 +392,13 @@ function assembled (marks: Marks, { normalised, conversion }: Sized, turnable: V
   })
   const widths = { ...first.widths, ...Object.fromEntries(given) }
   const radii = Object.fromEntries(Object.entries(widths).map(([part, width]) => [part, width / 2]))
-  const files = fittedPackage(marks.name, joints, radii)
   const letters = new Map(normalised.palette.map((rgb, i) => [rgb, KEYS[i]]))
   const cuts = new Map([...arts].map(([view, art]) => [view, cutView(view, art, joints, letters)]))
+  const flat = [...cuts].filter(([view]) => view === 'front' || view === 'back').map(([, cut]) => cut)
+  const carrying = SIDES.filter(arm => {
+    return marks.carrying?.includes(`hand${arm}`) ?? flat.some(cut => cut.carrying.includes(arm))
+  })
+  const files = fittedPackage(marks.name, joints, radii, swingStyle(SIDES.filter(arm => !carrying.includes(arm))))
   const missing = VIEWS.filter(view => !arts.has(view))
   const lines = linesOf([...arts.values()], letters)
   const turned: Imported['turned'] = Object.fromEntries(missing.flatMap(view => {
@@ -439,6 +453,7 @@ function assembled (marks: Marks, { normalised, conversion }: Sized, turnable: V
     views: Object.fromEntries([...arts].map(([view, { image }]) => [view, image])),
     normalised: { ...normalised, views: heightsCompared(normalised.views, arts) },
     hidden: [...cuts.values()].flatMap(cut => cut.hidden),
+    carrying,
     copied,
     turned,
     guides,

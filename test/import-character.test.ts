@@ -20,6 +20,7 @@ import { validateMarks } from '../src/import/points.ts'
 import type { Marks, Point } from '../src/import/points.ts'
 import { add, sub } from '../src/math/vec.ts'
 import type { Vec3 } from '../src/math/vec.ts'
+import type { MotionStyle } from '../src/mocap/style.ts'
 import { freshPainting, paintSprite } from '../src/page/sprite.ts'
 import { encodePng } from '../src/png/encode.ts'
 import { project } from '../src/raster/camera.ts'
@@ -1003,6 +1004,53 @@ test('a points file names the joint that is unknown, unmarked or malformed', () 
   for (const named of [/'kneeL' is marked in no view/, /points\.tail unknown joint/, /points\.hipR expected/, /armL/]) {
     assert.match(messages, named)
   }
+})
+
+function widerArms ({ files }: Imported): string[] {
+  const { style } = files['retarget.json'] as { style?: MotionStyle }
+  return Object.entries(style?.amplitude ?? {}).filter(([, scale]) => scale > 1).map(([joint]) => joint).sort()
+}
+
+const armsOf = (...arms: string[]): string[] => ['elbow', 'shoulder'].flatMap(joint => arms.map(arm => joint + arm))
+
+test('arms swing wider than the capture, except one that carries something', () => {
+  const [both, left] = [armsOf('L', 'R'), armsOf('L')]
+  for (const [name, height, wider] of [
+    ['knight', 48, left], ['dwarf', 48, left], ['dwarf', 64, left], ['rogue', 48, both], ['wizard', 48, both],
+    ['rogue', 32, both], ['wizard', 32, both]
+  ] as [string, number, string[]][]) {
+    const views = standingViews(name, height)
+    assert.deepEqual(widerArms(importCharacter(marksOf(views), views)), wider, `${name} at ${height} px`)
+  }
+  const small = standingViews('knight', 32)
+  assert.ok(widerArms(importCharacter(marksOf(small), small)).includes('shoulderL'), 'a short empty arm looks armed')
+  const unseen = standingViews('dwarf', 64).filter(({ name }) => name !== 'front')
+  assert.deepEqual(widerArms(importCharacter(marksOf(unseen), unseen)), left, 'an item only the back view shows')
+  const side = standingViews('wizard').filter(({ name }) => name === 'side')
+  assert.deepEqual(widerArms(importCharacter(marksOf(side), side)), both, 'a sleeve over the body looks like an item')
+})
+
+test('a wide cuff or a stray pixel is not something carried', () => {
+  const paints: Record<string, (image: Image, at: Point) => void> = {
+    cuff: (image, [x, y]) => bar(image, x - 7, y - 2, 15, 3),
+    stray: (image, [x, y]) => setPixel(image, x - 11, y + 2, 0x1a1a2a)
+  }
+  for (const [name, paint] of Object.entries(paints)) {
+    const views = cardinal(standingViews('rogue', 64)).map(view => {
+      return view.name === 'front' ? edited(view, image => paint(image, view.points.handR)) : view
+    })
+    assert.deepEqual(widerArms(importCharacter(marksOf(views), views)), armsOf('L', 'R'), name)
+  }
+})
+
+test('the points file overrules the guess of what is carried, and a second import keeps it', () => {
+  for (const [carrying, wider] of [[[], armsOf('L', 'R')], [['handL'], armsOf('R')], [['handL', 'handR'], []]]) {
+    const imported = importCharacter({ ...marksOf(CARDINAL), carrying }, CARDINAL)
+    assert.deepEqual(widerArms(imported), wider)
+    assert.deepEqual(imported.redraw.carrying, carrying)
+  }
+  const { errors } = validateMarks({ ...marksOf(CARDINAL), carrying: ['swordR'] })
+  assert.deepEqual(errors.map(({ path }) => path), ['carrying'])
 })
 
 test('pinata import writes a package that loads, and never into a folder in use', () => {

@@ -9,6 +9,7 @@ import { project } from '../raster/camera.ts'
 import { counterpart } from '../style/views.ts'
 import { turnToWorld } from '../world/yaw.ts'
 import type { Point } from './points.ts'
+import type { Styled } from './swing.ts'
 
 export type Placed = { points: Record<string, Point>, centre: number, ground: number }
 export type Views = Partial<Record<ViewName, Placed>>
@@ -117,7 +118,9 @@ export function worstHeight (joints: Joints, views: Views): { joint: string, vie
   return all.reduce((worst, one) => one.pixels > worst.pixels ? one : worst)
 }
 
-export function fittedPackage (name: string, joints: Joints, radii: Record<string, number>): StarterFiles {
+export function fittedPackage (
+  name: string, joints: Joints, radii: Record<string, number>, motion: Styled
+): StarterFiles {
   const own = biped()
   const metres = (part: string): number => Math.max(LEAST_RADIUS, (radii[part] ?? 2) / camera.pixelsPerUnit)
   const parts = own.parts.map(part => {
@@ -134,6 +137,6 @@ export function fittedPackage (name: string, joints: Joints, radii: Record<strin
   const body: Body = { ...rest, joints, parts, legLength }
   return {
     ...packageOf('biped', body, name, 'An imported'),
-    'retarget.json': { hang: { chest: ['shoulderL', 'shoulderR', 'head'], head: ['headTop'] } }
+    'retarget.json': { hang: { chest: ['shoulderL', 'shoulderR', 'head'], head: ['headTop'] }, ...motion }
   }
 }

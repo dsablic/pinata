@@ -2212,6 +2212,22 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 - The skin is validated before anything is written, so an import that cannot load (a spear wider than a sprite may be)
   is refused.
 
+### `swing.ts`
+
+- The captured walk keeps the hands of a 48 px sprite on its hips, where hand animators swing them clear of the body,
+  so an import writes `style.amplitude` 2.5 for the shoulders and 1.5 for the elbows. The owner chose this amount by
+  eye over the captured swing and 1.8 with plain elbows. It is written to `retarget.json`, where an author sees it.
+- An arm that carries something keeps the captured swing: widened, it would wave a sword about. The points file says
+  which hands carry (`carrying`), since pixels alone cannot: the cut gives an upright blade to the upper arm and the
+  head, and a cloak behind empty arms partly to the forearms.
+- Without `carrying` it is guessed: an arm carries something when at least 3 of its forearm's drawn pixels lie further
+  from the forearm than 45% of the arm and than 5 px. One pixel may be a stray one. The share alone takes the short
+  arms of a 32 px character for armed ones, the 5 px alone a wide cuff at 64 px. Only the front and back views are
+  asked: in the others an arm overlaps the body and a wide sleeve looks like an item, so an import without them counts
+  as empty-handed.
+- A sprite with an arm as short as its torso is wide (31 px tall, a 6 px arm) hardly shows the wider swing: the hand
+  cannot leave the body.
+
 ## Images and PNG (`src/image.ts`, `src/png/`)
 
 - `imageHash` hashes an image's size and RGBA bytes; it lives apart from `image.ts` because it needs Node's crypto

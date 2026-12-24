@@ -42,3 +42,12 @@ export function noiseOf (image: Image): number {
   steps.sort((a, b) => a - b)
   return (steps[Math.floor(steps.length / 4)] ?? 0) / QUARTILE_OF_NOISE
 }
+
+export function distanceToSegment (c: Rgb, a: Rgb, b: Rgb): number {
+  const along = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
+  const from = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
+  const length = along[0] ** 2 + along[1] ** 2 + along[2] ** 2
+  const dot = along[0] * from[0] + along[1] * from[1] + along[2] * from[2]
+  const t = length === 0 ? 0 : Math.min(1, Math.max(0, dot / length))
+  return Math.hypot(from[0] - t * along[0], from[1] - t * along[1], from[2] - t * along[2])
+}

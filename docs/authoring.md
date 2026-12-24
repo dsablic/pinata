@@ -95,6 +95,11 @@ images and marks the joints in pixels of each image:
 - After a conversion, look at `inputs/comparison.png` (the character at the chosen height, 48 and 64 px) and clean the
   sprites up in `skin.json`. A `lost detail` line names a small feature the height could not carry (an eye, a buckle),
   where it was, and the height that keeps it.
+- The arms swing wider than the captured walk (`style.amplitude` in `retarget.json`: shoulders 2.5, elbows 1.5), as hand
+  animators draw them at this size; attacks do not change. An arm that carries something keeps the captured swing. Say
+  which hands do with `"carrying": ["handR"]` beside `"name"` in the points file, or `[]` for none. Without it the
+  import guesses from the front and back views and names the arm in a `note` line; an upright sword or a small weapon
+  is missed, and a cloak wider than the arms counts as one.
 - `roundTrip` compares the character at rest with the art and must pass. It says nothing about where the parts were
   cut: look at `pinata render` or an export for that. The `to draw` lines name what the art did not
   show: the filled-in pixels under other parts, and the missing views that start as copies of the nearest one. Edit

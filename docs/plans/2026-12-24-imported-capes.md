@@ -9,7 +9,7 @@ editing the mannequin, the rig, the motion and the skin by hand. Four points on 
   are marked or none, each in at least one view, like every other joint. `L` is the character's own left.
 - **The cut.** One part, `cape`, from the middle of the top corners to the middle of the hem. Where the body is in
   front of the cape, the line between its points runs over body pixels, so the cape starts only from pixels in its own
-  colours. These are read from the back view, or from the hem where there is none.
+  colours. These are read from the back view, or from around the hem where there is none.
 - **Behind and in front.** Seen from the front the cape is under every part, from the back over the torso and legs and
   under the head and arms, from the side behind the torso. The cape is filled in where the body covers it. A part the
   cape hides whole takes the front view's pixels, or a swinging cape would show a hole.
@@ -49,12 +49,14 @@ once in red and once in its pale original, which shares its colours with the arm
 | The cut | side met (97% of the cape, 0.8% of the body), back met (96%, 2.7%), front **missed** (84%, 1.0%): 6 of the 37 cape pixels there are outline that touches no cloth. Control: seeded from every colour, the cut fails its test |
 | Round trip | met: 0.0% in every drawn view |
 | It swings | met on the example knight: 4.5 px across in the walk, 8.5 px in the run; without `bind` 0.8 px and 0.7 px. The LPC knight **misses** the walk with 1.9 px and meets the run with 5.7 px |
-| Nothing behind is missing | **missed** as written: up to 41 px in the side walk, where cape, back and leg enclose open space. The same art without a cape has up to 13 px. The body behind the cape is whole in the back view |
-| Checks | met: the red LPC knight passes `check` and `export`; the pale one passes `check` |
-| Judged | **missed**: the cloth in 60 of 108 answers (56%), the cut without a cape in 6, 42 cannot tell; controls held. On the red LPC knight alone 24 of 36 |
+| Nothing behind is missing | **missed** as written: up to 21 px in the walk and 48 px in the run, where cape, back and leg enclose open space. The body behind the cape is whole in the back view |
+| Checks | `check` met on both LPC knights. `export` **missed**: the loop seam of the front idle changes 59 px against 58 on the red one and 50 against 46.5 on the pale one. The example knight, and the LPC knight without cape points, export with no gate failed |
+| Judged | **missed**: the cloth in 62 of 108 answers (57%), the cut without a cape in 2, 44 cannot tell; controls held. Two panels on an earlier cut, in which the cape held the hands, gave 60 each |
 | Existing outputs | met on two imported characters, byte-identical |
 
-- The hole gate counted open space as holes. It was measured with an air drag of 0.015, which held the cape further out.
+- The hole gate counts open space as holes.
+- The side view of the LPC knight shows the cape as a strip two pixels wide, and in the run it reads as a ribbon. The
+  importer has no more cape than the drawing shows there.
 - The example knight's own cape has the 0.015 drag and swings 0.9 px in the walk. It is unchanged.
 - The importer copies a near forearm to the far one with what it holds, so a sword shows twice from the side. Held
   items take this up.

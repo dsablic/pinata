@@ -1011,7 +1011,8 @@ Plan: [page world](plans/2026-10-31-page-world.md).
 
 - On an `asDrawn` skin a part whose joint follows cloth is drawn row by row: each row moves by as much as the cloth
   has moved there from its rest, and a row is repeated where the cloth stretches. Rows are not turned, so the pixels
-  stay those of the art; a cape that streams far back gets thin.
+  stay those of the art; a cape that streams far back gets thin. A part that lies more across than down, such as a
+  tail held out, is turned as a whole like any other.
 - Limb rotation: `nearest` (the default) snaps to 22.5 degrees and samples the nearest pixel; `clean` snaps to 11.25
   degrees and rotates with RotSprite. When the caller keeps each part's last step between frames (`angles`), a bone
   must turn a quarter step past the middle of two steps (`HYSTERESIS`) before it moves on, in either mode, so a bone
@@ -2198,7 +2199,11 @@ runs the first step alone: images of one character in, one pixel per art pixel o
   in motion and showed holes along the seam.
 - The cut starts the cape from every pixel in its own colours inside the marked corners, not from the line between its
   points: from the front that line runs over the body. Its colours are read from the back view, where the cape is on
-  top.
+  top. A body colour counts there only when the cape's middle line shows it: the hands hang over the edges, and were
+  cut out with the cape. Without a back view the colours are read within two pixels of the hem corners, leaving out
+  the body's.
+- An import whose cape has no pixel in any drawn view is refused. It wrote cloth with nothing to draw, and every check
+  passed.
 - A colour common on the body's bones in the front view never starts the cape in the front or side view. A colour that
   is only like the cape's goes to whichever is nearer, cape or body, with lightness at 0.3 of the hue's weight: a
   lining is the same hue and darker, and skin is close to a light red.

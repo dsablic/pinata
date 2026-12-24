@@ -164,12 +164,33 @@ function linesOf (arts: Art[], letters: Map<number, string>): string[] {
 type CutView = Drawn & { hidden: Hidden[], carrying: Arm[], pixels: Record<string, Pixels> }
 type Cutting = { joints: Joints, letters: Map<number, string>, cape: CapeLook, front?: CutView }
 
-function cutView (view: ViewName, art: Art, { joints, letters, cape, front }: Cutting): CutView {
-  const { image, placed: { points, centre, ground }, widths, tall } = art
-  const fitted = withMiddles(Object.fromEntries(Object.keys(joints).map((joint): [string, Point] => {
+function fittedPoints (view: ViewName, { placed }: Art, joints: Joints): Record<string, Point> {
+  const { points, centre, ground } = placed
+  return withMiddles(Object.fromEntries(Object.keys(joints).map((joint): [string, Point] => {
     const [u, v] = restPixel(joints, joint, view)
     return [joint, points[joint] ?? [u + centre, v + ground]]
   })), Math.floor)
+}
+
+function capeLook (arts: Map<ViewName, Art>, joints: Joints): CapeLook {
+  const outline = outlineOf(edgesIn([...arts.values()]))
+  if (joints.capeTopL === undefined) return { colours: [], body: [], outline }
+  const front = arts.get('front')
+  const body = front === undefined ? [] : bodyColours(front.image, fittedPoints('front', front, joints), outline)
+  const shown = [...arts].map(([view, art]) => ({ view, image: art.image, points: fittedPoints(view, art, joints) }))
+  return { colours: capeColours(shown, body, outline), body, outline }
+}
+
+function refuseLostCape (cuts: Map<ViewName, CutView>): void {
+  const seen = [...cuts.values()].map(({ pixels, guessed }) => (pixels[CAPE]?.size ?? 1) - (guessed[CAPE]?.size ?? 0))
+  if (seen.some(count => count > 0)) return
+  throw new Error('no cape was found between its corners: mark the hem corners on the cape\'s own colours, not on ' +
+    'its outline or on the body, or give a back view')
+}
+
+function cutView (view: ViewName, art: Art, { joints, letters, cape, front }: Cutting): CutView {
+  const { image, placed: { centre, ground }, widths, tall } = art
+  const fitted = fittedPoints(view, art, joints)
   const { parts } = bodyOf(joints)
   const all = bonesOf(parts, fitted, widths).sort((a, b) => layerOf(a.name, view) - layerOf(b.name, view))
   const keys = Array.from({ length: image.width * image.height }, (_, i) => {
@@ -425,20 +446,13 @@ function assembled (marks: Marks, { normalised, conversion }: Sized, turnable: V
   const radii = Object.fromEntries(Object.entries(widths).map(([part, width]) => [part, width / 2]))
   const letters = new Map(normalised.palette.map((rgb, i) => [rgb, KEYS[i]]))
   const isCaped = joints.capeTopL !== undefined
-  const edge = outlineOf(edgesIn([...arts.values()]))
-  const showing = isCaped ? (arts.has('back') ? ['back' as const] : [...arts.keys()]) : []
-  const colours = showing.flatMap(view => {
-    const { image, placed: { points } } = arts.get(view) as Art
-    return capeColours(image, points, view, edge)
-  })
-  const front = arts.get('front')
-  const body = isCaped && front !== undefined ? bodyColours(front.image, front.placed.points, edge) : []
-  const cape = { colours, body, outline: edge }
+  const cape = capeLook(arts, joints)
   const cuts = new Map<ViewName, CutView>()
   for (const [view, art] of arts) {
     const front = isCaped && view === 'back' ? cuts.get('front') : undefined
     cuts.set(view, cutView(view, art, { joints, letters, cape, front }))
   }
+  refuseLostCape(cuts)
   const flat = [...cuts].filter(([view]) => view === 'front' || view === 'back').map(([, cut]) => cut)
   const carrying = SIDES.filter(arm => {
     return marks.carrying?.includes(`hand${arm}`) ?? flat.some(cut => cut.carrying.includes(arm))

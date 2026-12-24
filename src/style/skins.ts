@@ -307,8 +307,8 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
     if (drawn === undefined || drawn.hidden === true) return undefined
     const [a, b] = [standing(part.a), standing(part.b)]
     const curve = o.curves?.[part.b]
-    if (curve !== undefined) {
-      const cloth = choice.mirror ? mirroredAsDrawn(drawn) : drawn
+    const cloth = choice.mirror ? mirroredAsDrawn(drawn) : drawn
+    if (curve !== undefined && hangsDown(cloth)) {
       const { rows, pivotA, pivotB } = cloth
       if (rows === undefined || pivotA === undefined || pivotB === undefined) return undefined
       return {
@@ -683,6 +683,11 @@ function paint (img: Image, p: Placement, colours: Map<string, number>, ink?: In
   }
 }
 
+function hangsDown ({ pivotA, pivotB }: SkinPart): boolean {
+  if (pivotA === undefined || pivotB === undefined) return true
+  return pivotB[1] - pivotA[1] > Math.abs(pivotB[0] - pivotA[0])
+}
+
 function shiftAt (shifts: Array<[number, number]>, share: number): [number, number] {
   const at = Math.max(0, Math.min(1, share)) * (shifts.length - 1)
   const i = Math.min(shifts.length - 2, Math.floor(at))
@@ -699,7 +704,7 @@ function paintHanging (img: Image, p: Placement, colours: Map<string, number>, i
   lines.forEach((line, y) => {
     const { left, top } = landed[y]
     const next = landed[y + 1]?.top ?? top + 1
-    for (let row = top; row < Math.max(top + 1, next); row++) {
+    for (let row = Math.min(top, next + 1); row < Math.max(top + 1, next); row++) {
       line.forEach((key, x) => {
         const colour = colours.get(key)
         if (colour === undefined) return

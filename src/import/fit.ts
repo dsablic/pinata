@@ -75,7 +75,7 @@ function rowsOf (view: ViewName, { points, centre, ground }: Placed, joint: stri
   ]
 }
 
-const SIDED = ['shoulder', 'hip']
+const SIDED = ['shoulder', 'hip', 'capeTop', 'capeHem']
 const FACING: Partial<Record<ViewName, number>> = { front: 1, back: -1 }
 
 export function swappedSides (view: ViewName, points: Record<string, Point>): string[] {

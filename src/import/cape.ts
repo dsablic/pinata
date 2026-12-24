@@ -30,6 +30,7 @@ const MOST_HUE_GAP = 0.05
 const MOST_LIGHT_GAP = 0.25
 const MARGIN_SHARE = 0.12
 const SPREAD_PX = 2
+const HEM_REACH = 2
 const RADIUS = 0.03
 const CLEARANCE = 0.04
 const DRAG = 0.002
@@ -60,18 +61,33 @@ function middleOf ([ax, ay]: Point, [bx, by]: Point): Point {
   return [Math.round((ax + bx) / 2), Math.round((ay + by) / 2)]
 }
 
-export function capeColours (image: Image, points: Points, view: ViewName, outline: number): number[] {
+type Showing = { image: Image, points: Points, view: ViewName }
+
+function coloursAt (image: Image, outline: number): (at: Point) => number[] {
   const isLine = lineOf(outline)
-  const colourAt = ([x, y]: Point): number[] => {
+  return ([x, y]) => {
     const rgb = getPixel(image, x, y)
     return rgb === TRANSPARENT || isLine(rgb) ? [] : [rgb]
   }
-  const [topL, topR, hemL, hemR] = CAPE_JOINTS.map(joint => points[joint])
-  const atHem = [hemL, hemR].filter(at => at !== undefined).flatMap(colourAt)
-  if (view !== 'back' || [topL, topR, hemL, hemR].includes(undefined as never)) return atHem
-  const ways: [Point, Point][] = [[topL, hemL], [topR, hemR], [middleOf(topL, topR), middleOf(hemL, hemR)]]
-  const seen = ways.flatMap(([a, b]) => line(a, b).flatMap(colourAt))
-  return commonIn(seen)
+}
+
+export function capeColours (shown: Showing[], own: number[], outline: number): number[] {
+  const worn = commonIn(own, LEAST_WORN)
+  const back = shown.filter(({ view }) => view === 'back')
+  const colours = (back.length > 0 ? back : shown).flatMap(({ image, points, view }) => {
+    const colourAt = coloursAt(image, outline)
+    const [topL, topR, hemL, hemR] = CAPE_JOINTS.map(joint => points[joint])
+    if (view !== 'back') return [hemL, hemR].flatMap(around).flatMap(colourAt).filter(rgb => !worn.includes(rgb))
+    const middle = line(middleOf(topL, topR), middleOf(hemL, hemR)).flatMap(colourAt)
+    const edges = [line(topL, hemL), line(topR, hemR)].flat().flatMap(colourAt)
+    return commonIn([...middle, ...edges]).filter(rgb => middle.includes(rgb) || !worn.includes(rgb))
+  })
+  return [...new Set(colours)]
+}
+
+function around ([x, y]: Point): Point[] {
+  const steps = Array.from({ length: 2 * HEM_REACH + 1 }, (_, i) => i - HEM_REACH)
+  return steps.flatMap(dy => steps.map((dx): Point => [x + dx, y + dy]))
 }
 
 function commonIn (seen: number[], share = LEAST_SHARE): number[] {
@@ -79,12 +95,8 @@ function commonIn (seen: number[], share = LEAST_SHARE): number[] {
 }
 
 export function bodyColours (image: Image, points: Points, outline: number): number[] {
-  const isLine = lineOf(outline)
   const bones = bonesOf([...biped().parts, ...HANDS], points, {})
-  return bones.flatMap(({ a, b }) => line(a, b)).flatMap(([x, y]) => {
-    const rgb = getPixel(image, x, y)
-    return rgb === TRANSPARENT || isLine(rgb) ? [] : [rgb]
-  })
+  return bones.flatMap(({ a, b }) => line(a, b)).flatMap(coloursAt(image, outline))
 }
 
 function isLike (rgb: number, colours: number[]): boolean {

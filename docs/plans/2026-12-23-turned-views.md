@@ -56,6 +56,10 @@ Pixels that differ from the drawn three-quarter views, turned view against side 
 - Feet that point the way the character faces do not settle the directions. Three versions gave 73 to 79 idle and 73
   to 79 walk of 96, and the most finished one 73 and 73. Back views that did not change moved by up to 3 of 24 between
   panels, so a change has to gain more than that to count.
+- One judge carries the direction misses. On the last panel opus and sonnet name 59 of 64 idles (92%) and 61 of 64
+  walks (95%) right, haiku 13 and 10 of 32. Haiku also misses plain side views, which the other two name right in 63
+  of 64 answers over all cardinal views; three earlier panels split the same way. The gates count every judge and stay
+  missed. The views are not redrawn for them: the hand-drawn control reads at 81% with the same three.
 - Pixels that differ do not show whether a face is whole: heads squeezed row by row scored about the same, and the owner
   saw torn eyes. A test holds the middle of the turned head to the drawn one.
 - The wizard's drawn three-quarter views are nearly its side view, so the copy scores well. The knight's turned cape is

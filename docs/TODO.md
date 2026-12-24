@@ -48,7 +48,9 @@ reliably. In the roadmap's order:
 3. **[Animation benchmark](plans/2026-11-05-animation-benchmark.md), batch B:** the scorecard's computed numbers on
    both sides; a single-model judge would be a new gate fixed before its run. Runs beside 1 and 2.
 4. **Views:** import batches B and C, with view providers tried against the agent. The direction gates were missed
-   by fresh agents' characters (60% idle, 65% walk against 90% and 80%); three-quarter views carry the misses.
+   by fresh agents' characters (60% idle, 65% walk against 90% and 80%); three-quarter views carry the misses. On
+   imported characters one weak judge carries them ([turned views](plans/2026-12-23-turned-views.md)), so redrawing
+   those views is not planned.
 5. **[Image and points](plans/2026-10-30-image-points.md), batches B to D:** `points.json`, the warp renderer and
    the point helper, for shapes the templates do not cover.
 

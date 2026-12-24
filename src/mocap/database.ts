@@ -10,6 +10,7 @@ import { closedCycle, cycleOf, mirrorOf, symmetricCycle } from './cycle.ts'
 import { loopedFrames } from './performance.ts'
 import { applyStyle } from './style.ts'
 import { composedAttack } from './attack.ts'
+import { swungGrip, withFreeArms } from './grip.ts'
 import type { AttackKind, Clip, Gait, PerformanceKind } from './clip.ts'
 import { turnBetween, turnToLocal } from '../world/yaw.ts'
 
@@ -242,10 +243,13 @@ function performanceOf (clip: Performed, options: RetargetOptions): PerformanceT
 }
 
 function performancesOf (clips: Clip[], options: RetargetOptions, attack: AttackKind): PerformanceTake[] {
-  const takes = clips.filter(isPerformance).map(clip => performanceOf(clip, options))
+  const takes = clips.filter(isPerformance).map(clip => {
+    return performanceOf(clip, clip.attack === 'swing' ? withFreeArms(options) : options)
+  })
   const others = takes.filter(take => take.kind !== 'attack')
   const own = takes.find(take => take.attack === attack) ?? composedAttack(others, options, attack)
-  return own === undefined ? others : [...others, own]
+  if (own === undefined) return others
+  return [...others, own.attack === 'swing' ? swungGrip(own, options) : own]
 }
 
 export function gaitSpeeds (clips: Clip[], options: RetargetOptions): GaitSpeeds {

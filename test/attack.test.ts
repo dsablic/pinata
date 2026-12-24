@@ -4,9 +4,13 @@ import { attackOf } from '../src/formats/attack.ts'
 import { armsOf } from '../src/formats/rig.ts'
 import { buildDatabase } from '../src/mocap/database.ts'
 import { createPlayer } from '../src/mocap/player.ts'
-import { sub } from '../src/math/vec.ts'
+import { dot, length, sub } from '../src/math/vec.ts'
+import type { Vec3 } from '../src/math/vec.ts'
 import { assertClose } from './helpers.ts'
 import { character, loadClips, retargetOptions } from './mocap-fixtures.ts'
+import { takeOf } from '../src/export/record.ts'
+import { subjectFor } from '../src/tool/subject.ts'
+import { turnToWorld } from '../src/world/yaw.ts'
 
 const EAST = Math.PI / 2
 
@@ -57,5 +61,23 @@ test('a composed cast draws the hands back, thrusts them forward past the should
   const base = idle.frames[end % (idle.frames.length - 1)]
   for (const [joint, rotation] of Object.entries(take.frames[end].rotations)) {
     rotation.flat().forEach((v, i) => assertClose(v, base.rotations[joint].flat()[i], 1e-9))
+  }
+})
+
+test('a swing raises the weapon over the hand, brings it down before the body and turns it smoothly', () => {
+  for (const [name, tip] of [['knight', 'swordTip'], ['dwarf', 'axeTop']]) {
+    const frames = takeOf(subjectFor(`examples/${name}`), 'attack').frames.map(({ joints, yaw }) => {
+      const from = (joint: string, base: string): Vec3 => turnToWorld(sub(joints[joint], joints[base]), -yaw)
+      return { hand: from('handR', 'pelvis'), item: from(tip, 'handR') }
+    })
+    const size = length(frames[0].item)
+    const highest = Math.max(...frames.map(({ hand }) => hand[1]))
+    const top = frames.findIndex(({ hand }) => hand[1] === highest)
+    const strike = frames.slice(top, top + 13)
+    const end = strike.reduce((far, one) => one.hand[2] > far.hand[2] ? one : far)
+    assert.ok(frames[top].item[1] > 0, `${name}: the weapon hangs under the raised hand`)
+    assert.ok(end.item[2] >= 0.5 * size, `${name}: ${end.item[2]} ahead of the hand, of ${size}`)
+    const steps = frames.slice(1).map(({ item }, i) => Math.acos(Math.min(1, dot(item, frames[i].item) / size ** 2)))
+    assert.ok(Math.max(...steps) <= Math.PI / 3, `${name}: turns ${Math.max(...steps)} in one frame`)
   }
 })

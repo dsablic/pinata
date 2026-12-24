@@ -2200,6 +2200,9 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 - An outline between two parts can go to the wrong one as a line one pixel wide, which then sticks out when the part
   turns. A pixel in no 2x2 block of its part joins the neighbouring part it touches most, and so does a piece of a part
   cut off from its bone, which would float once the part over it moves.
+- A shin can keep the outline beside a shoe it does not colour, which hangs loose once the leg moves. Giving lines to
+  the part with the nearest colour took the edges of dark boots and trousers with it, and rules narrow enough to spare
+  those changed one imported character of eight, so the cut leaves lines where they fall.
 - Layers are fixed per view: near limbs over the body, far limbs under it, the head over the torso.
 
 ### `hidden.ts`

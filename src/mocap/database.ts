@@ -11,7 +11,7 @@ import { loopedFrames } from './performance.ts'
 import { applyStyle } from './style.ts'
 import { composedAttack } from './attack.ts'
 import { swingingArm, swungGrip, withFreeArm } from './grip.ts'
-import { phasedSwing } from './phases.ts'
+import { phasedPunch, phasedSwing } from './phases.ts'
 import type { AttackKind, Clip, Gait, PerformanceKind } from './clip.ts'
 import { turnBetween, turnToLocal } from '../world/yaw.ts'
 
@@ -258,7 +258,9 @@ function swingOf (clip: Performed, options: RetargetOptions): PerformanceTake {
 
 function performancesOf (clips: Clip[], options: RetargetOptions, attack: AttackKind): PerformanceTake[] {
   const takes = clips.filter(isPerformance).map(clip => {
-    return clip.attack === 'swing' ? swingOf(clip, options) : performanceOf(clip, options)
+    if (clip.attack === 'swing') return swingOf(clip, options)
+    const take = performanceOf(clip, options)
+    return take.attack === 'punch' ? phasedPunch(take, options) : take
   })
   const others = takes.filter(take => take.kind !== 'attack')
   const own = takes.find(take => take.attack === attack) ?? composedAttack(others, options, attack)

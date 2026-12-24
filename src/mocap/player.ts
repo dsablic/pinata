@@ -480,8 +480,7 @@ export function createPlayer (options: PlayerOptions, start: { position: Vec3, y
     }
     const otherDown = legIndices.some(j => j !== k && isHeld(feet[j]))
     const drifted = Math.max(drift(foot.heel, free.heel), drift(foot.toe, free.toe)) / reach[k]
-    const braced = performing?.take.strike !== undefined
-    const pulled = !braced && drifted > (otherDown ? RELEASE_SHARE : LONE_RELEASE_SHARE)
+    const pulled = drifted > (otherDown ? RELEASE_SHARE : LONE_RELEASE_SHARE)
     const touching = contact && !released.stepping && !pulled
     const heelDown = touching && heightAboveGround(free.heel) <= HOLD_HEIGHT
     const toeDown = touching && heightAboveGround(free.toe) <= HOLD_HEIGHT
@@ -560,6 +559,7 @@ export function createPlayer (options: PlayerOptions, start: { position: Vec3, y
     if (fallSpeed === undefined) followGround(foot, world, rotation, k)
     const target: Placed = { ankle: [world[0], foot.reference + height, world[2]], rotation }
     foot.target = target
+    if (performing?.take.strike !== undefined && foot.last !== undefined && isHeld(foot)) return foot.last
     const released = easeRelease(foot, target, k)
     const lastSoles = foot.last === undefined ? undefined : soles(foot.last.ankle, foot.last.rotation, k)
     const held = holdEnds(foot, target, released, contact, lastSoles, k)

@@ -6,18 +6,21 @@ import { subjectFor } from '../src/tool/subject.ts'
 import { attackOf } from '../src/formats/attack.ts'
 import { armsOf } from '../src/formats/rig.ts'
 import { buildDatabase } from '../src/mocap/database.ts'
-import { phasedSwing, swingPhases } from '../src/mocap/phases.ts'
+import { fastestJab, phasedSwing, swingPhases } from '../src/mocap/phases.ts'
 import { createPlayer } from '../src/mocap/player.ts'
 import { add, dot, length, normalize, scale, sub } from '../src/math/vec.ts'
 import type { Vec3 } from '../src/math/vec.ts'
 import { assertClose } from './helpers.ts'
-import { character, loadClip, loadClips, retargetOptions } from './mocap-fixtures.ts'
+import { character, HUMANOIDS, loadClip, loadClips, retargetOptions } from './mocap-fixtures.ts'
+import type { AttackKind } from '../src/mocap/clip.ts'
 import { assemble, retargetRotations } from '../src/mocap/retarget.ts'
 import type { RetargetOptions } from '../src/mocap/retarget.ts'
 import { edgeOf } from '../src/motion/held.ts'
+import { turnToWorld } from '../src/world/yaw.ts'
 import type { ArmLimb } from '../src/formats/limbs.ts'
 
 const EAST = Math.PI / 2
+const WEAPONS = [['knight', 'swordTip'], ['dwarf', 'axeTop']]
 
 test('the default attack follows what the hands carry, and a named attack wins', () => {
   const knight = character('knight')
@@ -41,28 +44,50 @@ test('the database keeps one attack: a captured one where it exists, else one co
   assert.deepEqual(attacks('cast'), ['attack-cast'])
 })
 
-test('a composed cast draws the hands back, thrusts them forward past the shoulders and comes back', () => {
+function strikeOf (options: RetargetOptions, attack: AttackKind): Record<'drawn' | 'struck', Record<string, Vec3>> {
+  const { performances, hierarchy } = buildDatabase(loadClips(), options, attack)
+  const { frames, strike } = performances.find(own => own.kind === 'attack')!
+  const [drawn, struck] = [strike!.from, strike!.to].map(at => assemble(frames[at], options, hierarchy).pose)
+  return { drawn, struck }
+}
+
+test('a thrust points the weapon ahead, drawn back and struck', () => {
+  for (const [name, tip] of WEAPONS) {
+    for (const pose of Object.values(strikeOf(retargetOptions(name), 'thrust'))) {
+      const weapon = normalize(sub(pose[tip], pose.handR))
+      assert.ok(weapon[2] >= 0.95, `${name}: the weapon points ${weapon}`)
+    }
+  }
+})
+
+test('a punch is the fastest jab of the capture alone: drawn back, one blow, held', () => {
+  const options = retargetOptions('rogue')
+  const { performances, hierarchy } = buildDatabase(loadClips(), options, 'punch')
+  const { frames, fps, strike } = performances.find(own => own.kind === 'attack')!
+  const { from, to, settled } = strike!
+  const poses = frames.map(frame => assemble(frame, options, hierarchy).pose)
+  const steps = ['wristL', 'wristR'].map(wrist => poses.slice(1).map((pose, i) => {
+    return { by: length(sub(pose[wrist], poses[i][wrist])), ahead: pose[wrist][2] - poses[i][wrist][2] }
+  }))
+  const fastest = Math.max(...steps.flat().filter(({ ahead }) => ahead > 0).map(({ by }) => by))
+  const blows = steps.flatMap(own => own.flatMap(({ by, ahead }, i) => ahead > 0 && by > fastest / 2 ? [i] : []))
+  assert.ok(blows.length > 0 && blows.every(i => i >= from && i < to), `blows at ${blows}, the strike at ${from}-${to}`)
+  assert.ok(frames.length / fps <= 1.2, `lasts ${frames.length / fps} s`)
+  assert.ok(poses[from].wristR[2] <= poses[0].wristR[2] - 0.05, 'the fist is drawn back')
+  assert.ok(length(sub(poses[settled].wristR, poses[to].wristR)) <= 0.1, 'the blow is held')
+})
+
+test('a composed cast gathers with one hand, sweeps it forward while the other stays low, and ends in the idle', () => {
   const options = retargetOptions('wizard')
   const database = buildDatabase(loadClips(), options, 'cast')
-  const player = createPlayer({ database, fps: 24, ground: () => 0 }, { position: [0, 0, 0], yaw: EAST })
-  for (let i = 0; i < 24; i++) player.step()
-  assert.equal(player.perform('attack'), true)
-  const arms = armsOf(options.rig)
-  const forward: number[] = []
-  while (player.performing()) {
-    const { pose } = player.step()
-    forward.push(Math.min(...arms.map(arm => sub(pose[arm.joints[arm.joints.length - 1]], pose[arm.shoulder])[2])))
-  }
-  const most = Math.max(...forward)
-  const peak = forward.indexOf(most)
-  assert.ok(Math.min(...forward.slice(0, peak)) < 0, 'the hands draw back behind the shoulders first')
-  const [arm] = arms
-  const reach = Math.hypot(...sub(options.rest[arm.joints[arm.joints.length - 1]], options.rest[arm.shoulder]))
-  assert.ok(most > 0.6 * reach, `both hands reach forward, ${most} against an arm of ${reach}`)
-  assert.ok(forward[forward.length - 1] < 0.5 * most, 'and come back')
   const take = database.performances.find(own => own.kind === 'attack')!
   const idle = database.performances.find(own => own.kind === 'idle')!
   const end = take.frames.length - 1
+  const { drawn, struck } = strikeOf(options, 'cast')
+  const [lead, other] = ['wristR', 'wristL']
+  assert.ok(drawn[lead][2] < drawn.shoulderR[2] && drawn[lead][1] > drawn.shoulderR[1], 'the hand gathers high behind')
+  assert.ok(struck[lead][2] - struck.shoulderR[2] > 0.4, `the hand sweeps ${struck[lead][2] - struck.shoulderR[2]} m`)
+  assert.ok(struck[lead][1] - struck[other][1] >= 0.3, 'the other hand stays low')
   const base = idle.frames[end % (idle.frames.length - 1)]
   for (const [joint, rotation] of Object.entries(take.frames[end].rotations)) {
     rotation.flat().forEach((v, i) => assertClose(v, base.rotations[joint].flat()[i], 1e-9))
@@ -110,8 +135,6 @@ function assertSmooth (name: string, frames: Swung[]): void {
   const most = Math.max(...frames.slice(1).map(({ item }, i) => turned(frames[i].item, item)))
   assert.ok(most <= 60, `${name}: turns ${most} degrees in one frame`)
 }
-
-const WEAPONS = [['knight', 'swordTip'], ['dwarf', 'axeTop']]
 
 test('a swing raises the weapon over the hand, brings it down before the body and turns it smoothly', () => {
   for (const [name, tip] of WEAPONS) {
@@ -249,15 +272,40 @@ test('the phases of a swing are found past a repeated frame and before a hand th
   assert.deepEqual(high, { load: 1, top: 4, impact: 6 })
 })
 
-test('both feet stay where they stand while a character swings', () => {
-  for (const [name] of WEAPONS) {
+test('both feet stay where they stand while a character attacks', () => {
+  for (const name of HUMANOIDS) {
     const subject = subjectFor(join('examples', name))
     const { frames, from } = takeOf(subject, 'attack')
     const take = subject.member.capture!.performances.find(own => own.kind === 'attack')!
     const swung = frames.slice(from, from + take.frames.length - 1)
     for (const ankle of ['ankleL', 'ankleR']) {
       const most = Math.max(...swung.map(({ joints }) => length(sub(joints[ankle], swung[0].joints[ankle]))))
-      assert.ok(most <= 0.05, `${name}: ${ankle} moves ${most} m`)
+      assert.ok(most <= 0.03, `${name}: ${ankle} moves ${most} m`)
     }
   }
+})
+
+test('a foot does not jump when an attack starts in a walk', () => {
+  for (const name of ['dwarf', 'knight']) {
+    const database = buildDatabase(loadClips(), retargetOptions(name), 'swing')
+    for (let walked = 40; walked < 56; walked += 3) {
+      const player = createPlayer({ database, fps: 24, ground: () => 0 }, { position: [0, 0, 0], yaw: EAST })
+      player.command({ speed: 1.4, heading: EAST })
+      for (let i = 0; i < walked; i++) player.step()
+      assert.equal(player.perform('attack'), true)
+      let before: Vec3[] | undefined
+      while (player.performing()) {
+        const { pose, root } = player.step()
+        const feet = ['ankleL', 'ankleR'].map(ankle => add(turnToWorld(pose[ankle], root.yaw), root.position))
+        const most = Math.max(...feet.map((at, k) => before === undefined ? 0 : length(sub(at, before[k]))))
+        assert.ok(most <= 0.2, `${name} after ${walked} steps: a foot moves ${most} m in one frame`)
+        before = feet
+      }
+    }
+  }
+})
+
+test('a jab is found whole past a repeated frame', () => {
+  const wrist = [0.5, 0, 0, 0.3, 0.3, 0.8, 0.5].map((ahead): Vec3 => [0, 0, ahead])
+  assert.deepEqual(fastestJab(wrist), { drawn: 2, reached: 5, speed: 0.5 })
 })

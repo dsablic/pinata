@@ -895,9 +895,14 @@ Plan: [page world](plans/2026-10-31-page-world.md).
 - Attacks: the database keeps the one attack take that suits the character (`buildDatabase(..., attack)`). A captured
   take with that `attack` is used; for `cast` and `thrust`, which the CMU library does not hold in a form the
   performance model plays (see below), one is composed from the idle (`attack.ts`): from the idle's own frames, the
-  arms are aimed to key poses and blended with smoothstep: drawn back (0.35 s, held to 0.45 s), struck forward (0.6 s),
-  held (to 0.95 s) and back to the idle (1.5 s), with the torso leaning back 8 degrees on the draw and forward 10 on
-  the strike. A cast moves both arms; a thrust the arm that carries something (else the right).
+  arms are aimed to key poses and blended with smoothstep: drawn back (0.5 s, held to 0.6 s), struck forward (0.725
+  s), held (to 1 s) and back to the idle (1.45 s), with the torso leaning back 8 degrees on the draw and forward 10 on
+  the strike. In a cast the leading hand gathers high beside the head and sweeps forward while the other opens low;
+  both hands pushed forward read as a double punch. A thrust moves the arm that carries something (else the right) and
+  points what it holds ahead: at its carried angle a sword pointed at the sky.
+- The captured punch is a run of alternating jabs. `phasedPunch` keeps one: the jab whose wrist moves fastest between
+  its furthest point back and its furthest point ahead, in either arm. The wind-up blends from the take's first pose
+  to the drawn one, the strike follows the capture, and the held blow gives way by 6%, so it does not freeze.
 - A swing turns what the hand holds (`grip.ts`). Rigid at its carried angle, an axe carried upright hung down with the
   arm overhead and pointed behind the dwarf as the arm came through. In the take the item points along the forearm,
   tilted 30 degrees back against the swing, eased in and out over 0.4 s; the grip is averaged over three frames, as
@@ -917,8 +922,9 @@ Plan: [page world](plans/2026-10-31-page-world.md).
   capture's clock, so the wind-up is even and the strike gathers speed (the share to the power 1.5). The held blow
   plays three captured frames slowly, as a frozen body reads as a stopped program. The recovery blends straight to the
   take's last pose.
-- Both feet stay planted through a swing. The player otherwise steps a foot that the pose pulls 15% of a leg away, and
-  the change from the idle's stance to the capture's made both feet shuffle through the wind-up and the strike.
+- A foot that stands when an attack begins stays where it is until the attack ends, and the leg reaches it by IK. The
+  change from the idle's stance to the capture's made both feet shuffle through the wind-up and the strike, and the
+  captured boxer steps between jabs.
 - The take keeps the frames of its strike. The grip uses them to snap the item from 30 degrees behind the forearm to 10
   over the strike and the two frames before it: at a steady 30 the weapon still pointed above the hand at the blow. A
   weapon that would reach into the ground during the held blow keeps more of its tilt.

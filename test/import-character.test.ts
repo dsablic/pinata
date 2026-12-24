@@ -994,6 +994,17 @@ test('a piece of shoulder cut with the head does not turn with it, a scarf does'
   assert.ok(turned('SSSHHHHHHSSS').includes('S'))
 })
 
+test('a thin outline of the body hanging from the cut head does not turn with it, long hair does', () => {
+  const lowest = (piece: string): string => {
+    const hanging = Array(6).fill(piece)
+    const { rows } = headTurned({ flat: [...EARED.back, ...hanging], side: EARED.side, view: 'backSide', below: 6 })
+    return rows.slice(EARED.back.length + 1).join('').replaceAll('.', '')
+  }
+  assert.equal(lowest('.__.........'), '')
+  assert.equal(lowest('.HH.........').length, 10)
+  assert.equal(lowest('..________..').length, 40)
+})
+
 test('a turned view keeps a beard whole at the front and shows no lines from under other parts', () => {
   const views = cardinal(standingViews('wizard'))
   const imported = importCharacter(marksOf(views), views)

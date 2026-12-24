@@ -2139,6 +2139,9 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 - At the neck the cut can give the head scraps of a shoulder. Colours the torso or upper arms have and the head above
   does not are trimmed from the ends of those rows, only up to a drawn line, since a scarf has none, and only if less
   than 60% of the row goes, since what is left of a neck between shoulders is a stick.
+- Below the neck the head can also hold a piece of the body's outline, which turned into a loose strand beside the
+  back. A piece at most as wide as an outline and less than a quarter in other colours is left out; the finished
+  figure's outline closes what it leaves. A thin braid in the outline colour goes with it, wide hair stays.
 - Rows of the two views are matched by their height over the ground, not from the neck, which the views may mark at
   different heights.
 - The side view's head counts only down to the neck: the cut can leave a strip of cape or robe on it, which turned

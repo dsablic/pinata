@@ -26,6 +26,8 @@ const HEAD_TURN = 0.3
 const CHEEK = 0.5
 const JAW = 0.2
 const MOST_SCRAP = 0.6
+const NECK_ROWS = 2
+const LEAST_PIECE_FILL = 0.25
 const CLOTHED = ['torso', 'upperArmL', 'upperArmR']
 const EDGE_REACH = 3
 const MOST_GAP_SHARE = 0.02
@@ -254,6 +256,29 @@ function slanted (rows: Rows, drawn: Point, end: Point): Rows {
   }))
 }
 
+function outlineBelowNeck (head: Rows, lines: string[]): Point[] {
+  const low = cellsOf(head).filter(({ at }) => at[1] >= NECK_ROWS)
+  const hanging = new Map(low.map(({ at, key }) => [keyOf(...at), key]))
+  const found: Point[] = []
+  while (hanging.size > 0) {
+    const piece = [[...hanging][0]]
+    hanging.delete(piece[0][0])
+    for (const [at] of piece) {
+      for (const next of besideOf(at)) {
+        const key = hanging.get(next)
+        if (key === undefined) continue
+        hanging.delete(next)
+        piece.push([next, key])
+      }
+    }
+    const filled = piece.filter(([, key]) => !lines.includes(key)).length
+    const tall = new Set(piece.map(([at]) => pointOf(at)[1])).size
+    const isThin = piece.length <= EDGE_REACH * tall
+    if (isThin && filled < LEAST_PIECE_FILL * piece.length) found.push(...piece.map(([at]) => pointOf(at)))
+  }
+  return found
+}
+
 function bodyOffHead ({ parts, ...drawn }: Drawn, lines: string[]): Drawn {
   if (parts.head.hidden === true) return { parts, ...drawn }
   const head = rowsAbout(parts.head)
@@ -274,6 +299,10 @@ function bodyOffHead ({ parts, ...drawn }: Drawn, lines: string[]): Drawn {
     const scraps = [...scrapOf(cells), ...scrapOf(cells.toReversed())]
     if (scraps.length > MOST_SCRAP * row.size) continue
     for (const x of scraps) row.delete(x)
+  }
+  for (const [x, y] of outlineBelowNeck(head, lines)) {
+    head.get(y)?.delete(x)
+    if (head.get(y)?.size === 0) head.delete(y)
   }
   return { ...drawn, parts: { ...parts, head: reshaped(parts.head, head) } }
 }

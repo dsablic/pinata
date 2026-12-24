@@ -203,7 +203,7 @@ function grounded (joints: Joints, { parts, joints: drawnAt }: Placeable, view: 
     const [ankle, toe] = [`ankle${side}`, `toe${side}`]
     const last = rows.reduce((found, row, y) => [...row].some(key => key !== TRANSPARENT_CHAR) ? y : found, 0)
     const sole = drawnAt[ankle][1] + last - pivotA[1] + 1
-    const down = groundUnder(joints, ankle, view) - sole
+    const down = Math.max(...[ankle, toe].map(joint => groundUnder(joints, joint, view))) - sole
     return [ankle, toe].map(joint => [joint, [drawnAt[joint][0], drawnAt[joint][1] + down]])
   })
   return { ...drawnAt, ...Object.fromEntries(lowered) }

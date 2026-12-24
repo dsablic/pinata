@@ -11,10 +11,10 @@ import { createImage, getPixel, parseHex, setPixel, TRANSPARENT, upscale } from 
 import type { Image } from '../src/image.ts'
 import { importCharacter } from '../src/import/character.ts'
 import type { Imported } from '../src/import/character.ts'
-import type { SkinPart, ViewName } from '../src/formats/skin.ts'
+import type { Skin, SkinPart, ViewName } from '../src/formats/skin.ts'
 import { bonesOf, cutParts, nearFirst, widthsOf } from '../src/import/cut.ts'
 import { figuresOf, regionsOf } from '../src/import/figures.ts'
-import { camera } from '../src/import/fit.ts'
+import { camera, groundUnder } from '../src/import/fit.ts'
 import type { Guide } from '../src/import/guides.ts'
 import { validateMarks } from '../src/import/points.ts'
 import type { Marks, Point } from '../src/import/points.ts'
@@ -22,7 +22,9 @@ import { add, sub } from '../src/math/vec.ts'
 import type { Vec3 } from '../src/math/vec.ts'
 import type { MotionStyle } from '../src/mocap/style.ts'
 import { freshPainting, paintSprite } from '../src/page/sprite.ts'
+import type { Painting } from '../src/page/sprite.ts'
 import { encodePng } from '../src/png/encode.ts'
+import { soleDrop } from '../src/style/feet.ts'
 import { project } from '../src/raster/camera.ts'
 import { turnedView } from '../src/import/turned.ts'
 import type { Drawn } from '../src/import/turned.ts'
@@ -374,9 +376,8 @@ test('a bent leg is one shape with one closed outline', () => {
   assert.ok(edges.length > 20 && open <= 0.05 * edges.length, `${open} of ${edges.length} edge pixels have no outline`)
 })
 
-test('both feet stand on the ground in a view the art lacks', () => {
-  const lift = 3
-  const side = KNIGHT.filter(({ name }) => name === 'side').map(view => {
+function sideWithRaisedFoot (lift: number): Standing[] {
+  return KNIGHT.filter(({ name }) => name === 'side').map(view => {
     const raised = edited(view, image => {
       for (let i = 0; i < image.width * image.height; i++) {
         const [x, y] = [i % image.width, Math.floor(i / image.width)]
@@ -388,13 +389,90 @@ test('both feet stand on the ground in a view the art lacks', () => {
     const [ankleL, toeL] = [view.points.ankleL, view.points.toeL].map(([x, y]): Point => [x, y - lift])
     return { ...raised, points: { ...view.points, ankleL, toeL } }
   })
-  const { look } = importCharacter(marksOf(side), side)
-  const { joints, parts } = look.skin.skin.views!.frontSide
-  const soles = ['L', 'R'].map(which => {
-    const { rows, pivotA } = parts[`foot${which}`]
-    return joints![`ankle${which}`][1] + rows!.length - pivotA![1]
+}
+
+test('both feet stand on the ground in a view the art lacks, turned out or drawn at two heights', () => {
+  const splayed = KNIGHT.filter(({ name }) => name === 'front').map(view => {
+    const [[leftX, leftY], [rightX, rightY]] = [view.points.toeL, view.points.toeR]
+    const long = edited(view, image => {
+      bar(image, leftX, leftY, 7, 2)
+      bar(image, rightX - 6, rightY, 7, 2)
+    })
+    const [toeL, toeR]: Point[] = [[leftX + 6, leftY], [rightX - 6, rightY]]
+    return { ...long, points: { ...view.points, toeL, toeR } }
   })
-  for (const sole of soles) assert.ok(Math.abs(sole) <= 1, `soles at ${soles}`)
+  for (const views of [splayed, sideWithRaisedFoot(3)]) {
+    const { look: { mannequin, skin: { skin } } } = importCharacter(marksOf(views), views)
+    const { joints, parts } = skin.views!.frontSide
+    for (const side of ['L', 'R']) {
+      const grounds = ['ankle', 'toe'].map(joint => groundUnder(mannequin.joints, `${joint}${side}`, 'frontSide'))
+      const sole = joints![`ankle${side}`][1] + soleDrop(parts[`foot${side}`]) + 1
+      assert.ok(sole === Math.max(...grounds), `${views[0].name} ${side}: sole at ${sole}, ground at ${grounds}`)
+    }
+  }
+})
+
+type Foot = { feet?: string[], name?: string, from?: Imported, painting?: Painting }
+
+function soleOf (yaw: number, bend: typeof still, foot: Foot = {}): number {
+  const { feet = ['footL', 'footR'], name = 'footR', from = IMPORTED, painting = freshPainting() } = foot
+  const joints = Object.fromEntries(Object.entries(from.look.skin.mannequin.joints).map(([joint, at]) => {
+    return [joint, turnToWorld(bend(joint, at), yaw)]
+  }))
+  const box = { ...camera, width: 160, height: 160, baseline: 140 }
+  const placed = { joints, curves: {}, anchor: [0, 0, 0] as Vec3, yaw }
+  const options = { painter: 'strip' as const, footprints: true, feet }
+  const { parts } = paintSprite(from.look, painting, box, placed, options)
+  const drawn = parts?.find(part => part.name === name)?.footprint as number[]
+  return Math.max(...drawn.map(i => Math.floor(i / box.width))) - box.baseline
+}
+
+function lifted (pixels: number, toe = 0): typeof still {
+  const up: Record<string, number> = { kneeR: 0.2 * pixels, ankleR: pixels, toeR: toe }
+  return (joint, [x, y, z]) => [x, y + (up[joint] ?? 0) / camera.pixelsPerUnit, z]
+}
+
+test('a standing foot stays on the ground when its heel lifts, and is not pulled down to it from far above', () => {
+  for (const yaw of [0, Math.PI / 4, Math.PI / 2, Math.PI]) {
+    const flat = soleOf(yaw, still)
+    assert.ok(Math.abs(soleOf(yaw, lifted(2)) - flat) <= 1, `at ${yaw}: ${soleOf(yaw, lifted(2))} from ${flat}`)
+    assert.ok(soleOf(yaw, lifted(12), { feet: [] }) - soleOf(yaw, lifted(12)) >= -2)
+  }
+  assert.ok(soleOf(0, lifted(12)) < soleOf(0, still) - 4)
+})
+
+test('a foot that hovers between two rows does not flicker', () => {
+  for (let height = 2; height < 4; height += 0.1) {
+    const painting = freshPainting()
+    const rows = Array.from({ length: 6 }, (_, i) => {
+      const up = height + 0.15 * (i % 2)
+      return soleOf(Math.PI / 2, lifted(up, up), { painting })
+    })
+    assert.equal(new Set(rows.slice(1)).size, 1, `rows ${rows} at ${height}`)
+  }
+})
+
+test('two parts of one foot are put on the ground together', () => {
+  const { look } = IMPORTED
+  const [foot] = look.mannequin.parts.filter(({ name }) => name === 'footR')
+  const mannequin = { ...look.mannequin, parts: [...look.mannequin.parts, { ...foot, name: 'soleR' }] }
+  const views = Object.fromEntries(Object.entries(look.skin.skin.views!).map(([view, drawn]) => {
+    return [view, { ...drawn, parts: { ...drawn.parts, soleR: drawn.parts.footR } }]
+  })) as unknown as NonNullable<Skin['views']>
+  const from = { ...IMPORTED, look: { ...look, mannequin, skin: { mannequin, skin: { ...look.skin.skin, views } } } }
+  const both = soleOf(0, lifted(2), { from, feet: ['footL', 'footR', 'soleR'] })
+  assert.equal(both, soleOf(0, lifted(2)))
+  assert.notEqual(both, soleOf(0, lifted(2), { feet: [] }))
+})
+
+test('a foot drawn above its ground stays there at rest and comes down once the character moves', () => {
+  const side = sideWithRaisedFoot(3)
+  const from = importCharacter(marksOf(side), side)
+  const nod = (joint: string, at: Vec3): Vec3 => joint === 'headTop' ? [at[0], at[1] - 0.05, at[2]] : at
+  const options = { from, name: 'footL' }
+  const asDrawn = soleOf(Math.PI / 2, still, { ...options, feet: [] })
+  assert.equal(soleOf(Math.PI / 2, still, options), asDrawn)
+  assert.equal(soleOf(Math.PI / 2, nod, options), asDrawn + 2)
 })
 
 test('the head stays upright when its bone tilts', () => {
@@ -851,16 +929,18 @@ test('a turned head is the drawn one moved in one piece, not squeezed row by row
   }
 })
 
-type Heads = { flat: string[], side: string[], view?: ViewName, ahead?: number }
+type Heads = { flat: string[], side: string[], view?: ViewName, ahead?: number, below?: number }
 
-function headTurned ({ flat, side, view = 'frontSide', ahead = 0 }: Heads): { rows: string[], left: number } {
+function headTurned (heads: Heads): { rows: string[], left: number } {
+  const { flat, side, view = 'frontSide', ahead = 0, below = 0 } = heads
   const { views, lines = [] } = IMPORTED.look.skin.skin
   const bones = Object.fromEntries(IMPORTED.look.mannequin.parts.map(({ name, a, b }): [string, [string, string]] => {
     return [name, [a, b]]
   }))
   const drawnAs = (name: string, rows: string[], ahead: number): Drawn => {
     const { parts, joints } = (views as Record<string, { parts: Record<string, SkinPart>, joints: Joints2d }>)[name]
-    const head = { rows: rows.map(row => row.replaceAll('_', lines[0])), pivotA: [6 - ahead, rows.length - 1] as Point }
+    const pivotA: Point = [6 - ahead, rows.length - 1 - below]
+    const head = { rows: rows.map(row => row.replaceAll('_', lines[0])), pivotA }
     const torso = { rows: Array(12).fill('SSSSSSSS'), pivotA: [4, 11] as Point, pivotB: [4, 0] as Point }
     const guessed = Object.fromEntries(Object.keys(parts).map(name => [name, new Set<string>()]))
     return { parts: { ...parts, head, torso }, joints, guessed }

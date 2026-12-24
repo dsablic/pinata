@@ -130,7 +130,7 @@ export function fittedPackage (
     const above = (joint: string): number => foot
       ? Math.max(LEAST_RADIUS, joints[joint][1])
       : Math.max(LEAST_HEIGHT, Math.min(radius, joints[joint][1]))
-    return { ...part, radiusA: above(part.a), radiusB: above(part.b) }
+    return { ...part, radiusA: above(part.a), radiusB: above(part.b), allowThin: true }
   })
   const legLength = (joints.hipL[1] + joints.hipR[1]) / 2 - (joints.ankleL[1] + joints.ankleR[1]) / 2
   const { tunedGait: _, ...rest } = own

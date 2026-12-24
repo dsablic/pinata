@@ -2175,6 +2175,9 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 - Only the joints' heights are compared between views (`the views disagree`), since art drawn with its own perspective
   differs from the rig across. Hips or shoulders marked on the wrong side in a front or back view are refused:
   averaged with the other views they would leave a rig without width.
+- The fitted parts are marked `allowThin`: an export draws the art, never these capsules, so their thinness in
+  `check`'s mannequin views says nothing about the character. `maxThinFraction` therefore measures nothing on an
+  import, and `check`'s own sheet shows the capsules in flat colours.
 
 ### `cut.ts`
 
@@ -2249,6 +2252,13 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 - In a view copied from another, each foot is set on its own ground: an artist draws the far foot of a side view higher
   for its depth, which floats it in a three-quarter view. Drawn views keep their feet where the artist put them.
 - The ground is the lowest sole under the marked ankles and toes, not the lowest pixel, which may be a weapon.
+- A moving foot is placed by its sole, not its ankle: the captured idle stands with a heel raised and the toes down,
+  which lifted the whole drawn foot off the ground. The sole follows the lowest point of the rig's foot, at most half
+  a pixel from it, and is rounded once. The shin is aimed at the shifted ankle: moving the foot alone let the whole
+  shoe slide out from under the trouser leg. The exact rest pose is left alone, since artists draw both feet of a side
+  view on one line, up to 2 px from where the rig has them; a foot comes down by that much in the first moving frame.
+- The ankle moves by at most 2 px. At push-off a short drawn foot cannot reach the toe's ground, and pulling it there
+  stretched the shin. Fading the shift out beyond 2 px instead made feet jump from frame to frame.
 - The skin is validated before anything is written, so an import that cannot load (a spear wider than a sprite may be)
   is refused.
 

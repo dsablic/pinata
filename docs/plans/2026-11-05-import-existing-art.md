@@ -131,4 +131,7 @@ side and back standing frames, with the points marked by an agent:
   swing (`amplitude` up to 1.8, `stride` up to 1.7) adds 1 to 2 px: the hand animation stretches the legs, which the rig
   does not do.
 
-Open in batch A: an image-model character, and the small sprite's failing gates.
+- Three image-model characters import from their drawn views and pass `check`, as do both LPC characters and the CC0
+  illustration of a duchess ([feet on the ground](2026-12-24-imported-feet.md)).
+
+Open in batch A: the small sprite's failing gates.

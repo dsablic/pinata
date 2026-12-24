@@ -2,6 +2,7 @@ import { createImage, getPixel, parseHex, setPixel, TRANSPARENT } from '../image
 import type { Image } from '../image.ts'
 import type { Mannequin, Part } from '../formats/mannequin.ts'
 import type { Arm, Skin, SkinPart } from '../formats/skin.ts'
+import { TRANSPARENT_CHAR } from '../formats/skin.ts'
 import { length as lengthOf, sub } from '../math/vec.ts'
 import type { Vec3 } from '../math/vec.ts'
 import { project } from '../raster/camera.ts'
@@ -66,6 +67,9 @@ const BACK_SHARE = 0.25
 const BACK_SLACK = 0.04
 const LEAST_CROSSING_PX = 0.5
 const LEAVING_PX = 1
+const MOST_OFF_GROUND_PX = 0.5
+const MOST_ANKLE_SHIFT_PX = 2
+const RESTING_PX = 1e-6
 export const NEAR_ARM_LAYER = 10
 export const ARM_LAYERS = 40
 const SNAP = 1e-9
@@ -196,6 +200,12 @@ function endedAt (
   return { shown: Math.hypot(x, y), missed: Math.hypot(end[0] - joint[0], end[1] - joint[1]) }
 }
 
+function soleUnder (p: Placement): number {
+  if (p.angle === 0) return soleDrop({ rows: p.rows, pivotA: p.pivot })
+  const { grid, pivot } = rotated(p)
+  return grid.findLastIndex(row => row.some(key => key !== TRANSPARENT_CHAR)) - pivot[1]
+}
+
 function drawnPlacements (o: SkinnedOptions): Placement[] {
   const choice = chosenView(o) as ViewChoice
   const { parts, joints } = (o.skin.views as NonNullable<Skin['views']>)[choice.view]
@@ -265,6 +275,7 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
     if (!crossed) return layer
     return isFar ? layer + ARM_LAYERS : NEAR_ARM_LAYER - ARM_LAYERS
   }
+  const drops = new Map<string, number>()
   const standing = (joint: string): Standing => {
     const art = artOf(joint)
     const now = project(o.camera, jointOf(o.mannequin, o.pose, joint))
@@ -273,12 +284,12 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
     const middle = { x: moved[0] + 0.5, y: moved[1] + 0.5, depth: now.depth }
     const [dx, dy] = steadyAnchor(middle, o.anchors, joint)
     const pixel: [number, number] = [Math.floor(origin.x) + art[0] + dx, Math.floor(origin.y) + art[1] + dy]
-    return { art, moved, pixel, depth: now.depth }
+    const drop = drops.get(joint) ?? 0
+    return { art, moved: [moved[0], moved[1] + drop], pixel: [pixel[0], pixel[1] + drop], depth: now.depth }
   }
-  const found: Placement[] = []
-  for (const part of o.mannequin.parts) {
+  const placedOf = (part: Part): Placement | undefined => {
     const drawn = parts[choice.mirror ? counterpart(part.name) : part.name] ?? parts[part.name]
-    if (drawn === undefined || drawn.hidden === true) continue
+    if (drawn === undefined || drawn.hidden === true) return undefined
     const [a, b] = [standing(part.a), standing(part.b)]
     const rest = [b.art[0] - a.art[0], b.art[1] - a.art[1]]
     const now = [rest[0] + b.moved[0] - a.moved[0], rest[1] + b.moved[1] - a.moved[1]]
@@ -293,8 +304,8 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
     o.angles?.set(part.name, angle)
     const own = fixed ? drawn : fittedAsDrawn(drawn, length / restLength)
     const sprite = choice.mirror ? mirroredAsDrawn(own) : own
-    if (sprite.rows === undefined || sprite.pivotA === undefined) continue
-    found.push({
+    if (sprite.rows === undefined || sprite.pivotA === undefined) return undefined
+    return {
       name: part.name,
       joints: [part.a, part.b],
       layer: layerOf(part, sprite.layer ?? 0),
@@ -305,8 +316,37 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
       depth: (a.depth + b.depth) / 2,
       drawn: restLength,
       ...(fixed ? {} : endedAt(sprite, a.pixel, angle, b.pixel))
-    })
+    }
   }
+  const groundOf = (part: Part, at: (joint: string) => Vec3): number => {
+    const { radiusA = 0, radiusB = 0 } = part.shape === 'capsule' ? part : {}
+    const rowUnder = (joint: string, radius: number): number => {
+      const [x, y, z] = at(joint)
+      return project(o.camera, [x, y - radius, z]).y
+    }
+    return Math.max(rowUnder(part.a, radiusA), rowUnder(part.b, radiusB))
+  }
+  const isResting = Object.keys(o.mannequin.joints).every(joint => {
+    const { x, y } = movedOf(joint)
+    return Math.hypot(x, y) < RESTING_PX
+  })
+  const feet = isResting ? [] : o.mannequin.parts.filter(({ name }) => o.feet?.includes(name))
+  const shifts = feet.flatMap((part): [string, number][] => {
+    const foot = placedOf(part)
+    if (foot === undefined) return []
+    const now = groundOf(part, joint => jointOf(o.mannequin, o.pose, joint))
+    const still = groundOf(part, joint => turnToWorld(o.mannequin.joints[joint], yaw))
+    const drawn = parts[choice.mirror ? counterpart(part.name) : part.name] ?? parts[part.name]
+    const stood = artOf(part.a)[1] + soleDrop(drawn) + 1
+    const ground = now - origin.y
+    const sole = Math.max(ground - MOST_OFF_GROUND_PX, Math.min(ground + MOST_OFF_GROUND_PX, stood + now - still))
+    const [, row] = steadyAnchor({ x: 0.5, y: sole + 0.5, depth: 0 }, o.anchors, `${part.name} sole`)
+    const drop = Math.floor(origin.y) + row - 1 - foot.anchor[1] - soleUnder(foot)
+    const shift = Math.max(-MOST_ANKLE_SHIFT_PX, Math.min(MOST_ANKLE_SHIFT_PX, drop))
+    return [[part.a, shift], [part.b, shift]]
+  })
+  for (const [joint, shift] of shifts) drops.set(joint, Math.min(shift, drops.get(joint) ?? shift))
+  const found = o.mannequin.parts.map(placedOf).filter(placed => placed !== undefined)
   const ordered = drawOrder(found.map(p => ({ ...p, layer: p.layer ?? 0 })), o.order)
   o.order?.splice(0, o.order.length, ...ordered.map(p => p.name))
   return ordered

@@ -34,7 +34,8 @@ reliably. In the roadmap's order:
    three: hair that is drawn behind the head in one view and beside it in another, which a built three-quarter view
    shows twice. An image model's uneven pixel grid needs nothing: converting at 48 px keeps more than reading it at
    its own 42 px. Legs that lengthen in the stride would help only the 31 px sprite: on the LPC characters the feet
-   already spread as far as in the hand animation (24 and 25 px against 25). The [ML
+   already spread as far as in the hand animation (24 and 25 px against 25). Imported feet [stand on the
+   ground](plans/2026-12-24-imported-feet.md), and `check` passes on six of eight characters. The [ML
    proposal](proposals/ml-augmentation.md) shapes its inputs (files plus optional providers). The imported LPC
    characters give the same-art pairs (walk, slash, thrust, cast) for the next review.
 2. **Game feel:** a plan to write, gates first. A pose-to-pose layer with named phases (anticipation, strike,

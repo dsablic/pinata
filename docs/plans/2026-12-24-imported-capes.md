@@ -54,6 +54,7 @@ once in red and once in its pale original, which shares its colours with the arm
 | Judged | **missed**: the cloth in 62 of 108 answers (57%), the cut without a cape in 2, 44 cannot tell; controls held. Two panels on an earlier cut, in which the cape held the hands, gave 60 each |
 | Existing outputs | met on two imported characters, byte-identical |
 
+- The owner accepts the capes' looks and motion as they are, the missed gates included.
 - The hole gate counts open space as holes.
 - The side view of the LPC knight shows the cape as a strip two pixels wide, and in the run it reads as a ribbon. The
   importer has no more cape than the drawing shows there.

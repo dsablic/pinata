@@ -480,7 +480,8 @@ export function createPlayer (options: PlayerOptions, start: { position: Vec3, y
     }
     const otherDown = legIndices.some(j => j !== k && isHeld(feet[j]))
     const drifted = Math.max(drift(foot.heel, free.heel), drift(foot.toe, free.toe)) / reach[k]
-    const pulled = drifted > (otherDown ? RELEASE_SHARE : LONE_RELEASE_SHARE)
+    const braced = performing?.take.strike !== undefined
+    const pulled = !braced && drifted > (otherDown ? RELEASE_SHARE : LONE_RELEASE_SHARE)
     const touching = contact && !released.stepping && !pulled
     const heelDown = touching && heightAboveGround(free.heel) <= HOLD_HEIGHT
     const toeDown = touching && heightAboveGround(free.toe) <= HOLD_HEIGHT

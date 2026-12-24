@@ -1,10 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { join } from 'node:path'
+import { takeOf } from '../src/export/record.ts'
+import { subjectFor } from '../src/tool/subject.ts'
 import { attackOf } from '../src/formats/attack.ts'
 import { armsOf } from '../src/formats/rig.ts'
 import { buildDatabase } from '../src/mocap/database.ts'
+import { phasedSwing, swingPhases } from '../src/mocap/phases.ts'
 import { createPlayer } from '../src/mocap/player.ts'
-import { add, dot, length, normalize, sub } from '../src/math/vec.ts'
+import { add, dot, length, normalize, scale, sub } from '../src/math/vec.ts'
 import type { Vec3 } from '../src/math/vec.ts'
 import { assertClose } from './helpers.ts'
 import { character, loadClip, loadClips, retargetOptions } from './mocap-fixtures.ts'
@@ -65,17 +69,17 @@ test('a composed cast draws the hands back, thrusts them forward past the should
   }
 })
 
-type Swung = { hand: Vec3, reach: number, item: Vec3, pose: Record<string, Vec3> }
+type Swung = { hand: Vec3, struck: boolean, item: Vec3, pose: Record<string, Vec3> }
 const SWING_CLIPS = [loadClip('walk'), loadClip('attack-swing')]
 
 function swungBy (options: RetargetOptions, tip: string, side = 'R'): Swung[] {
   const { performances, hierarchy } = buildDatabase(SWING_CLIPS, options, 'swing')
   const take = performances.find(own => own.kind === 'attack')!
-  return take.frames.map(frame => {
+  return take.frames.map((frame, i) => {
     const { pose } = assemble(frame, options, hierarchy)
     const hand = pose[`hand${side}`]
-    const [own, wrist] = [hand, pose[`wrist${side}`]].map(at => sub(at, pose[options.rig.pelvis]))
-    return { hand: own, reach: wrist[2], item: sub(pose[tip], hand), pose }
+    const struck = i === take.strike!.to
+    return { hand: sub(hand, pose[options.rig.pelvis]), struck, item: sub(pose[tip], hand), pose }
   })
 }
 
@@ -88,9 +92,7 @@ function turned (from: Vec3, to: Vec3): number {
 }
 
 function strikeEnd (frames: Swung[]): Swung {
-  const highest = Math.max(...frames.map(({ hand }) => hand[1]))
-  const top = frames.findIndex(({ hand }) => hand[1] === highest)
-  return frames.slice(top, top + 13).reduce((far, one) => one.reach > far.reach ? one : far)
+  return frames.find(({ struck }) => struck)!
 }
 
 function assertSwings (name: string, frames: Swung[]): void {
@@ -144,7 +146,9 @@ test('a swing starts and ends with the weapon as it is carried', () => {
     const options = retargetOptions(name)
     const { hierarchy } = buildDatabase(SWING_CLIPS, options, 'swing')
     const frames = swungBy({ ...options, style: undefined }, tip)
-    const bare = retargetRotations(SWING_CLIPS[1], { ...options, style: undefined })
+    const captured = retargetRotations(SWING_CLIPS[1], { ...options, style: undefined })
+    const ungripped = { name, kind: 'attack' as const, fps: SWING_CLIPS[1].fps, frames: captured }
+    const { frames: bare } = phasedSwing(ungripped, options)
     for (const at of [0, bare.length - 1]) {
       const { pose } = assemble(bare[at], options, hierarchy)
       assert.ok(turned(frames[at].item, sub(pose[tip], pose.handR)) <= 1, `${name}: frame ${at}`)
@@ -185,4 +189,75 @@ test('an arm with a joint beyond the hand swings what it holds', () => {
   })
   const rest = { ...options.rest, finger: add(handR, [0, -0.03, 0]) }
   assertSwings('finger', swungBy({ ...options, rig: { ...options.rig, limbs }, rest }, 'swordTip'))
+})
+
+test('a swing is one wind-up, a held top, a fast strike, a held blow and a straight recovery', () => {
+  for (const [name] of WEAPONS) {
+    const options = retargetOptions(name)
+    const { performances, hierarchy } = buildDatabase(SWING_CLIPS, options, 'swing')
+    const { frames, fps, strike } = performances.find(own => own.kind === 'attack')!
+    const wrist = frames.map(frame => assemble(frame, options, hierarchy).pose.wristR)
+    const step = wrist.slice(1).map((at, i) => length(sub(at, wrist[i])))
+    const heights = wrist.map(at => at[1])
+    const rise = Math.max(...heights) - heights[0]
+    const { from, to, settled } = strike!
+    const fastest = Math.max(...step.slice(from, to))
+    assert.ok(frames.length / fps <= 1.5, `${name}: lasts ${frames.length / fps} s`)
+    const third = heights[0] + rise / 3
+    const lifts = heights.slice(1, from + 1).filter((height, i) => heights[i] <= third && height > third).length
+    assert.equal(lifts, 1, `${name}: lifts ${lifts} times`)
+    const held = step.slice(0, to).filter((by, i) => heights[i + 1] > heights[0] + 0.8 * rise && by < fastest / 5)
+    assert.ok(held.length >= 2, `${name}: held at the top for ${held.length} frames`)
+    assert.ok(fastest >= 3 * Math.max(...step.slice(0, from)), `${name}: the strike is no faster than the wind-up`)
+    const strayed = Math.max(...wrist.slice(to, to + 5).map(at => length(sub(at, wrist[to]))))
+    assert.ok(strayed <= 0.1, `${name}: the blow drifts ${strayed} m`)
+    const travelled = step.slice(settled).reduce((sum, by) => sum + by, 0)
+    const straight = length(sub(wrist[wrist.length - 1], wrist[settled]))
+    assert.ok(travelled <= 1.3 * straight, `${name}: recovers over ${travelled} m for ${straight} m`)
+  }
+})
+
+test('a struck weapon has come down past the hand and stays there through the held blow', () => {
+  for (const [name, tip] of WEAPONS) {
+    const frames = swungBy(retargetOptions(name), tip)
+    const at = frames.findIndex(({ struck }) => struck)
+    for (const { item } of frames.slice(at + 1, at + 6)) {
+      assert.ok(item[1] <= -0.25 * length(item), `${name}: the weapon ends ${item[1]} over the hand`)
+    }
+  }
+})
+
+test('a weapon too long for the blow stays above the ground', () => {
+  const options = retargetOptions('dwarf')
+  const { carried } = options.rig.limbs.find(limb => limb.kind === 'arm' && limb.side === 'right') as ArmLimb
+  const { handR } = options.rest
+  const longer = carried!.map(joint => [joint, add(handR, scale(sub(options.rest[joint], handR), 1.6))])
+  const rest = { ...options.rest, ...Object.fromEntries(longer) }
+  const frames = swungBy({ ...options, rest }, 'axeTop')
+  const at = frames.findIndex(({ struck }) => struck)
+  for (const { pose } of frames.slice(at, at + 6)) {
+    const lowest = Math.min(...carried!.map(joint => pose[joint][1]))
+    assert.ok(lowest >= -0.02, `the weapon is ${-lowest} m in the ground`)
+  }
+})
+
+test('the phases of a swing are found past a repeated frame and before a hand that ends high', () => {
+  const pathOf = (heights: number[]): Vec3[] => heights.map(height => [0, height, 0])
+  const repeated = swingPhases(pathOf([1, 0.5, 1, 1.5, 2, 1, 1, 0.3, 0.3, 0.3]), 24)
+  assert.deepEqual(repeated, { load: 1, top: 4, impact: 7 })
+  const high = swingPhases(pathOf([1, 0.5, 1, 1.5, 2, 1.3, 0.2, 0.2, 0.2, 0.9, 1.6, 2.1, 2.1]), 24)
+  assert.deepEqual(high, { load: 1, top: 4, impact: 6 })
+})
+
+test('both feet stay where they stand while a character swings', () => {
+  for (const [name] of WEAPONS) {
+    const subject = subjectFor(join('examples', name))
+    const { frames, from } = takeOf(subject, 'attack')
+    const take = subject.member.capture!.performances.find(own => own.kind === 'attack')!
+    const swung = frames.slice(from, from + take.frames.length - 1)
+    for (const ankle of ['ankleL', 'ankleR']) {
+      const most = Math.max(...swung.map(({ joints }) => length(sub(joints[ankle], swung[0].joints[ankle]))))
+      assert.ok(most <= 0.05, `${name}: ${ankle} moves ${most} m`)
+    }
+  }
 })

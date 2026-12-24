@@ -31,6 +31,7 @@ import { distanceToSegment } from '../src/import/samples.ts'
 import { turnedView } from '../src/import/turned.ts'
 import type { Drawn } from '../src/import/turned.ts'
 import { record, takeOf } from '../src/export/record.ts'
+import { struckFrame, struckMoment } from './mocap-fixtures.ts'
 import { runImport } from '../src/tool/import.ts'
 import { subjectFor } from '../src/tool/subject.ts'
 import { turnToWorld } from '../src/world/yaw.ts'
@@ -1438,15 +1439,15 @@ test('an axe gets an edge on the side its blade is drawn, a sword gets none', ()
   assert.ok(edge[0] <= -0.2 && Math.abs(edge[2]) <= 0.1, `the edge is at ${edge} from the hand`)
 })
 
-const STRUCK = 44
 const FACING = { right: 1, 'front-right': 1, left: -1, 'front-left': -1 } as const
 
 function struck (name: keyof typeof HELD): Map<string, Image> {
   const found = new Map<string, Image>()
   inFolder(marksOf(HOLDING[name]), HOLDING[name], dir => {
     importedInto(dir, 'points.json', 'held')
-    for (const { direction, frames } of record(subjectFor(join(dir, 'held')), ['attack']).tracks) {
-      if (direction in FACING) found.set(direction, frames[STRUCK].image)
+    const subject = subjectFor(join(dir, 'held'))
+    for (const { direction, frames } of record(subject, ['attack']).tracks) {
+      if (direction in FACING) found.set(direction, frames[struckFrame(subject)].image)
     }
   })
   return found
@@ -1489,7 +1490,7 @@ function itemSeen (name: keyof typeof HELD, yaw: number): Seen {
   inFolder(marksOf(HOLDING[name]), HOLDING[name], dir => {
     importedInto(dir, 'points.json', 'held')
     const { member } = subjectFor(join(dir, 'held'))
-    const frame = takeOf(subjectFor(join(dir, 'held')), 'attack').frames[STRUCK]
+    const frame = struckMoment(subjectFor(join(dir, 'held')))
     const by = yaw - Math.PI / 2
     const joints = Object.fromEntries(Object.entries(frame.joints).map(([joint, at]) => [joint, turnToWorld(at, by)]))
     const box = spriteBox(look, 28)

@@ -908,6 +908,20 @@ Plan: [page world](plans/2026-10-31-page-world.md).
   haft alone struck the dwarf's axe with the blade up. The edge is the sum of the carried joints' offsets from the
   line through hand and tip, so a crossguard, which reaches both ways, makes none. The tip is the far end of the part
   the hand lies on: the farthest joint can be a corner of the blade.
+- A swing is timed in phases (`phases.ts`): wind-up 0.54 s, held top 0.13 s, strike 0.17 s, held blow 0.25 s, recovery
+  0.38 s. The capture is a person at a chore: a lift given up halfway, a strike in three frames and a second of
+  fidgeting. The poses stay the capture's; only when they are shown changes. The phases are found on the path of the
+  wrist that leads: the strike is its fastest fall, the top its highest point in the 0.7 s before that, the wind-up
+  starts at its last low point in the 0.7 s before, and the blow is where it slows below a fifth of its fastest for
+  two steps, as a capture can repeat a frame. Between them the hand moves by distance along its path, not by the
+  capture's clock, so the wind-up is even and the strike gathers speed (the share to the power 1.5). The held blow
+  plays three captured frames slowly, as a frozen body reads as a stopped program. The recovery blends straight to the
+  take's last pose.
+- Both feet stay planted through a swing. The player otherwise steps a foot that the pose pulls 15% of a leg away, and
+  the change from the idle's stance to the capture's made both feet shuffle through the wind-up and the strike.
+- The take keeps the frames of its strike. The grip uses them to snap the item from 30 degrees behind the forearm to 10
+  over the strike and the two frames before it: at a steady 30 the weapon still pointed above the hand at the blow. A
+  weapon that would reach into the ground during the held blow keeps more of its tilt.
 - One arm swings: the right one if it holds something, else the left, with the take mirrored, as the captured chop is
   led by the right hand. What the other hand holds keeps its angle.
 - A jump takes about 1.1 s from command to the end of its landing (the crouch at most 0.4 s, against the dip's

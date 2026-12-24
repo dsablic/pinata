@@ -100,9 +100,10 @@ function restYaw (o: SkinnedOptions, choice: ViewChoice | undefined): number {
   return o.yaw - (facingAngle(o.camera, o.yaw) - choice.sector * SECTOR_ANGLE)
 }
 
-function heldLook (o: SkinnedOptions, held: Held, name: string, choice: ViewChoice): HeldLook {
+function heldLook (o: SkinnedOptions, name: string, choice: ViewChoice): HeldLook | undefined {
+  const held = o.held?.find(({ parts }) => parts.includes(name))
+  if (held === undefined || !held.hasEdge) return undefined
   const own = { view: choice.view, mirror: choice.mirror }
-  if (!held.hasEdge) return own
   const views = o.skin.views as NonNullable<Skin['views']>
   const toCamera = o.camera.forward.map(v => -v) as Vec3
   const shownAt = (sector: number): number => {
@@ -115,26 +116,24 @@ function heldLook (o: SkinnedOptions, held: Held, name: string, choice: ViewChoi
   const now = edgeShown({ ...o.mannequin.joints, ...o.pose }, held, toCamera)
   const errorOf = (look: HeldLook): number => Math.abs(drawnAs(look) - now)
   const nearest = VIEW_BY_SECTOR
-    .filter(view => views[view].parts[name]?.rows !== undefined)
+    .filter(view => held.parts.every(part => {
+      const sprite = views[view].parts[part]
+      return sprite?.rows !== undefined && sprite.hidden !== true
+    }))
     .sort((a, b) => stepsBetween(a, choice.view) - stepsBetween(b, choice.view))
   const looks = nearest.flatMap(view => [choice.mirror, !choice.mirror].map((mirror): HeldLook => ({ view, mirror })))
-  if (looks.length === 0) return own
+  if (looks.length === 0) return undefined
   const best = looks.reduce((least, look) => errorOf(look) < errorOf(least) - SNAP ? look : least)
   const ownError = isPaired ? Math.abs(shownAt(choice.sector) - now) : errorOf(own)
   const previous = o.view?.held?.[held.tip]
   const kept = previous !== undefined && errorOf(previous) <= errorOf(best) + HELD_VIEW_SLACK ? previous : best
   const look = ownError <= errorOf(best) + BODY_VIEW_SLACK ? own : kept
   if (o.view !== undefined) o.view.held = { ...o.view.held, [held.tip]: look }
-  return look
+  return look.view === own.view && look.mirror === own.mirror ? undefined : look
 }
 
 function stepsBetween (a: ViewName, b: ViewName): number {
   return Math.abs(VIEW_BY_SECTOR.indexOf(a) - VIEW_BY_SECTOR.indexOf(b))
-}
-
-function heldChoice (o: SkinnedOptions, name: string, choice: ViewChoice | undefined): ViewChoice | undefined {
-  const held = o.held?.find(({ parts }) => parts.includes(name))
-  return held === undefined || choice === undefined ? choice : { ...choice, ...heldLook(o, held, name, choice) }
 }
 
 function restAngle (o: SkinnedOptions, part: Part, choice: ViewChoice | undefined): number {
@@ -168,9 +167,17 @@ function spriteFor (
   const parts = o.skin.views[choice.view].parts
   const drawn = parts[choice.mirror ? counterpart(name) : name] ?? parts[name]
   if (drawn === undefined) return { sprite: undefined, span: 0 }
+  const look = drawn.hidden === true ? undefined : heldLook(o, name, choice)
+  if (look === undefined) return dressed(drawn, single, choice.mirror, length)
+  const { layer: _, ...turned } = o.skin.views[look.view].parts[name]
+  const layered = drawn.layer === undefined ? turned : { ...turned, layer: drawn.layer }
+  return dressed(layered, single, look.mirror, length)
+}
+
+function dressed (drawn: SkinPart, single: boolean, mirror: boolean, length?: number): Shown {
   const sized = single || length === undefined ? drawn : fitted(drawn, length)
   const span = spanOf(drawn)
-  if (!choice.mirror) return { sprite: sized, span }
+  if (!mirror) return { sprite: sized, span }
   return { sprite: mirrored(sized, !single), ...(single ? {} : { unmirrored: sized }), span }
 }
 
@@ -355,7 +362,7 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
   }
   const heldPlacement = (part: Part, look: HeldLook, layer: number, a: Standing): Placement | undefined => {
     const drawn = (o.skin.views as NonNullable<Skin['views']>)[look.view].parts[part.name]
-    if (drawn.rows === undefined || drawn.pivotA === undefined || drawn.pivotB === undefined) return undefined
+    if (drawn.pivotA === undefined || drawn.pivotB === undefined) return undefined
     const [from, to] = [part.a, part.b].map(joint => project(o.camera, jointOf(o.mannequin, o.pose, joint)))
     const span = Math.hypot(drawn.pivotB[0] - drawn.pivotA[0], drawn.pivotB[1] - drawn.pivotA[1])
     const key = `${part.name} ${look.view} ${look.mirror}`
@@ -402,9 +409,8 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
         hang: { shifts: hangingOf(part, curve), span: pivotB[1] - pivotA[1] }
       }
     }
-    const look = heldChoice(o, part.name, choice) as ViewChoice
-    const isTurned = look.view !== choice.view || look.mirror !== choice.mirror
-    if (isTurned) return heldPlacement(part, look, drawn.layer ?? 0, a)
+    const look = heldLook(o, part.name, choice)
+    if (look !== undefined) return heldPlacement(part, look, drawn.layer ?? 0, a)
     const rest = [b.art[0] - a.art[0], b.art[1] - a.art[1]]
     const now = [rest[0] + b.moved[0] - a.moved[0], rest[1] + b.moved[1] - a.moved[1]]
     const restLength = Math.hypot(...rest)
@@ -471,9 +477,8 @@ function stripPlacements (o: SkinnedOptions): Placement[] {
   const found: Placement[] = []
   for (const part of o.mannequin.parts) {
     const single = part.a === part.b
-    const look = heldChoice(o, part.name, choice)
     const isRigid = o.held?.some(({ parts }) => parts.length > 1 && parts.includes(part.name)) === true
-    const shown = spriteFor(o, part.name, single, look)
+    const shown = spriteFor(o, part.name, single, choice)
     const { sprite, span } = shown
     if (sprite === undefined || sprite.hidden === true || sprite.rows === undefined || sprite.pivotA === undefined) {
       continue
@@ -522,7 +527,7 @@ function placements (o: SkinnedOptions): Placement[] {
     const single = part.a === part.b
     const length = steadyLength(arcLength(o, part, a, b), o.lengths?.get(part.name))
     if (!single) o.lengths?.set(part.name, length)
-    const { sprite, unmirrored, span } = spriteFor(o, part.name, single, heldChoice(o, part.name, choice), length)
+    const { sprite, unmirrored, span } = spriteFor(o, part.name, single, choice, length)
     if (sprite === undefined || sprite.hidden === true || sprite.rows === undefined || sprite.pivotA === undefined) {
       continue
     }

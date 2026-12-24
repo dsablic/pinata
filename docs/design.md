@@ -1025,7 +1025,9 @@ Plan: [page world](plans/2026-10-31-page-world.md).
 - A held item with an edge is drawn from the view that shows its edge as the camera sees it, mirrored if the edge is
   on the other side; the body's view is kept while it is nearly as good, so a carried axe does not flicker. A view
   chosen by the body's facing alone drew a rolled axe edge-on, or with its blade on the wrong side. Drawn from another
-  view, an imported item gets its haft filled where the fist hid it (`gripFilled`).
+  view, an imported item gets its haft filled where the fist hid it (`gripFilled`). One view serves the whole item, so
+  only views that draw all its parts count, and its layer stays that of the body's view (`rolesOf` in `roles.ts` hands
+  every caller the held items together with the feet).
 - The parts of an item made of several are drawn at their true length. The least length of a strip (60% of its sprite)
   kept a haft that points at the camera long while the blade stood where it truly ended, in the middle of the axe.
 - In a mirrored direction the drawn place of an item only one hand holds is measured from that hand. Measured from the

@@ -16,9 +16,9 @@ const STRUCK = 44
 const PX = 28
 
 const subject = subjectFor(join('examples', 'dwarf'))
-const frame = takeOf(subject, 'attack').frames[STRUCK]
+const { frames } = takeOf(subject, 'attack')
 
-function footprintsAt (yaw: number, held: Held): { handle: number[][], blade: number[][] } {
+function footprintsAt (yaw: number, held: Held, frame = frames[STRUCK]): { handle: number[][], blade: number[][] } {
   const by = yaw - Math.PI / 2
   const about = (at: Vec3): Vec3 => turnToWorld(at, by)
   const joints = Object.fromEntries(Object.entries(frame.joints).map(([name, at]) => [name, about(at)]))
@@ -46,6 +46,16 @@ test('the blade of a struck axe is drawn below its haft and at its end, from bot
     assert.ok(middle(blade, 1) > middle(handle, 1) + 1.5, `yaw ${yaw}: the blade is not below the haft`)
     const [haftEnd, bladeEnd] = [handle, blade].map(cells => Math.max(...cells.map(([x]) => x * ahead)))
     assert.ok(Math.abs(haftEnd - bladeEnd) <= 3, `yaw ${yaw}: the haft ends at ${haftEnd}, the blade at ${bladeEnd}`)
+  }
+})
+
+test('an axe that points at the camera keeps its blade at the end of its haft', () => {
+  const { mannequin, rig } = character('dwarf')
+  const [held] = heldItems(mannequin, rig)
+  for (const at of [60, 65, 70]) {
+    const { handle, blade } = footprintsAt(0, held, frames[at])
+    const [haftEnd, bladeEnd] = [handle, blade].map(cells => Math.max(...cells.map(([, y]) => y)))
+    assert.ok(haftEnd - bladeEnd <= 3, `frame ${at}: the haft ends at row ${haftEnd}, the blade at ${bladeEnd}`)
   }
 })
 

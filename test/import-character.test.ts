@@ -21,15 +21,16 @@ import type { Marks, Point } from '../src/import/points.ts'
 import { add, sub } from '../src/math/vec.ts'
 import type { Vec3 } from '../src/math/vec.ts'
 import type { MotionStyle } from '../src/mocap/style.ts'
-import { freshPainting, paintSprite } from '../src/page/sprite.ts'
+import { freshPainting, paintSprite, spriteBox } from '../src/page/sprite.ts'
 import type { Painting } from '../src/page/sprite.ts'
 import { encodePng } from '../src/png/encode.ts'
 import { soleDrop } from '../src/style/feet.ts'
+import { rolesOf } from '../src/style/roles.ts'
 import { project } from '../src/raster/camera.ts'
 import { distanceToSegment } from '../src/import/samples.ts'
 import { turnedView } from '../src/import/turned.ts'
 import type { Drawn } from '../src/import/turned.ts'
-import { takeOf } from '../src/export/record.ts'
+import { record, takeOf } from '../src/export/record.ts'
 import { runImport } from '../src/tool/import.ts'
 import { subjectFor } from '../src/tool/subject.ts'
 import { turnToWorld } from '../src/world/yaw.ts'
@@ -1435,6 +1436,116 @@ test('an axe gets an edge on the side its blade is drawn, a sword gets none', ()
   assert.equal(knight.itemEdgeR, undefined)
   const edge = sub(dwarf.itemEdgeR, dwarf.handR)
   assert.ok(edge[0] <= -0.2 && Math.abs(edge[2]) <= 0.1, `the edge is at ${edge} from the hand`)
+})
+
+const STRUCK = 44
+const FACING = { right: 1, 'front-right': 1, left: -1, 'front-left': -1 } as const
+
+function struck (name: keyof typeof HELD): Map<string, Image> {
+  const found = new Map<string, Image>()
+  inFolder(marksOf(HOLDING[name]), HOLDING[name], dir => {
+    importedInto(dir, 'points.json', 'held')
+    for (const { direction, frames } of record(subjectFor(join(dir, 'held')), ['attack']).tracks) {
+      if (direction in FACING) found.set(direction, frames[STRUCK].image)
+    }
+  })
+  return found
+}
+
+function shownPixels (image: Image): Point[] {
+  return Array.from({ length: image.width * image.height }, (_, i): Point => {
+    return [i % image.width, Math.floor(i / image.width)]
+  }).filter(([x, y]) => getPixel(image, x, y) !== TRANSPARENT)
+}
+
+function reachedPixels (ink: Point[]): number {
+  const waiting = new Set(ink.map(String))
+  const next = [ink[0]]
+  while (next.length > 0) {
+    const [x, y] = next.pop() as Point
+    if (!waiting.delete(String([x, y]))) continue
+    for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) next.push([x + dx, y + dy])
+  }
+  return ink.length - waiting.size
+}
+
+test('an imported axe strikes with its blade hanging from the haft, ahead of the body and in one piece', () => {
+  for (const [direction, image] of struck('dwarf')) {
+    const ink = shownPixels(image)
+    const ahead = FACING[direction as keyof typeof FACING]
+    const end = Math.max(...ink.map(([x]) => x * ahead))
+    const rows = ink.filter(([x]) => x * ahead > end - 8).map(([, y]) => y)
+    const tall = Math.max(...rows) - Math.min(...rows) + 1
+    assert.ok(tall >= 9, `${direction}: the blade is ${tall} px tall`)
+    assert.ok(ink.length - reachedPixels(ink) <= 2, `${direction}: ${ink.length - reachedPixels(ink)} px are loose`)
+  }
+})
+
+type Seen = { item: Point[], hand: Point, tip: Point }
+
+function itemSeen (name: keyof typeof HELD, yaw: number): Seen {
+  const { look } = HELD[name]
+  let seen: Seen | undefined
+  inFolder(marksOf(HOLDING[name]), HOLDING[name], dir => {
+    importedInto(dir, 'points.json', 'held')
+    const { member } = subjectFor(join(dir, 'held'))
+    const frame = takeOf(subjectFor(join(dir, 'held')), 'attack').frames[STRUCK]
+    const by = yaw - Math.PI / 2
+    const joints = Object.fromEntries(Object.entries(frame.joints).map(([joint, at]) => [joint, turnToWorld(at, by)]))
+    const box = spriteBox(look, 28)
+    const anchor = turnToWorld(frame.position, by)
+    const placed = { joints, curves: {}, anchor, yaw: frame.yaw + by }
+    const roles = rolesOf(member.mannequin, member.rig)
+    const { parts = [] } = paintSprite(look, freshPainting(), box, placed, {
+      painter: 'strip', footprints: true, ...roles
+    })
+    const { footprint = [] } = parts.find(part => part.name === 'itemR')!
+    const [hand, tip] = ['handR', 'itemTipR'].map((joint): Point => {
+      const { x, y } = project(box, sub(joints[joint], anchor))
+      return [x, y]
+    })
+    seen = { item: footprint.map((i): Point => [i % box.width, Math.floor(i / box.width)]), hand, tip }
+  })
+  return seen as Seen
+}
+
+test('an item drawn from another view has no hole where the fist held it', () => {
+  const { item } = itemSeen('dwarf', Math.PI / 2)
+  assert.equal(item.length - reachedPixels(item), 0)
+})
+
+test('an imported sword points where its tip is, facing left as facing right', () => {
+  for (const yaw of [Math.PI / 2, -Math.PI / 2]) {
+    const { item, hand, tip } = itemSeen('knight', yaw)
+    const middle = [0, 1].map(k => item.reduce((sum, at) => sum + at[k], 0) / item.length)
+    const awayFrom = ([x, y]: Point): number => Math.hypot(x - middle[0], y - middle[1])
+    const far = item.reduce((most, at) => awayFrom(at) > awayFrom(most) ? at : most)
+    const [drawn, real] = [[far, middle], [tip, hand]].map(([to, from]) => Math.atan2(to[1] - from[1], to[0] - from[0]))
+    const off = Math.abs(Math.atan2(Math.sin(drawn - real), Math.cos(drawn - real))) * 180 / Math.PI
+    assert.ok(off <= 20, `yaw ${yaw}: ${off} degrees off`)
+  }
+})
+
+test('an item with a part that a view lacks is drawn from the views that have it all', () => {
+  const { look } = HELD.dwarf
+  const views = structuredClone(look.skin.skin.views!)
+  for (const view of ['side', 'back', 'backSide'] as const) views[view].parts.blade = { ...views[view].parts.itemR }
+  const mannequin = structuredClone(look.skin.mannequin)
+  mannequin.parts.push({ ...mannequin.parts.find(({ name }) => name === 'itemR')!, name: 'blade' })
+  const skinned = { ...look, skin: { mannequin, skin: { ...look.skin.skin, views } } }
+  const carried = ['itemTipR', 'itemEndR', 'itemEdgeR']
+  const held = [{ hand: 'handR', tip: 'itemTipR', carried, parts: ['itemR', 'blade'], hasEdge: true }]
+  const { handR } = mannequin.joints
+  const painting = freshPainting()
+  for (const degrees of [0, 45, 90, 135, 180, -45, -90, -135]) {
+    const turn = degrees * Math.PI / 180
+    const spun = carried.map(joint => [joint, add(handR, turnToWorld(sub(mannequin.joints[joint], handR), turn))])
+    const posed = Object.entries({ ...mannequin.joints, ...Object.fromEntries(spun) })
+    const joints = Object.fromEntries(posed.map(([joint, at]) => [joint, turnToWorld(at as Vec3, Math.PI / 2)]))
+    const placed = { joints, curves: {}, anchor: [0, 0, 0] as Vec3, yaw: Math.PI / 2 }
+    const { parts = [] } = paintSprite(skinned, painting, spriteBox(skinned, 28), placed, { painter: 'strip', held })
+    assert.ok(parts.some(({ name }) => name === 'itemR'), `${degrees}: the item is drawn`)
+  }
 })
 
 test('the fist leaves no gap in the item it covers', () => {

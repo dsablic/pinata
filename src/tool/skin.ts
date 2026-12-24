@@ -28,6 +28,7 @@ import { toWorld } from '../sim/body.ts'
 import type { RootState } from '../motion/script.ts'
 import { pageCamera } from '../page/cast.ts'
 import { fitFlags, formatFlag } from '../style/fit.ts'
+import { rolesOf } from '../style/roles.ts'
 import { renderSkinned } from '../style/skins.ts'
 import { footNames, isEndOnView } from '../style/feet.ts'
 import { stylize } from '../style/stylize.ts'
@@ -198,9 +199,11 @@ function preview (character: Character, dir: string, skinFile: string, out: stri
   const spin = turntable.map(yaw => turned(rest, yaw))
   const walks = directions.map(yaw => capturedWalk(character, dir, yaw, 8))
   const camera = cameraFor(character, [...still, ...spin, ...walks.flat().map(w => w.pose)])
+  const { held } = rolesOf(character.mannequin, character.rig)
+  const drawn = { mannequin: character.mannequin, skin, camera, rotation, held }
   const draw = (pose: Pose, yaw: number, state: { sector?: number }, angles: Map<string, number>): Image => {
     const kept = rotation === 'clean' ? { angles } : {}
-    return renderSkinned({ mannequin: character.mannequin, pose, skin, camera, rotation, ...kept, yaw, view: state })
+    return renderSkinned({ ...drawn, pose, ...kept, yaw, view: state })
   }
   const big = { scale: SCALE, gap: SCALE, background: BACKGROUND }
   const stills = still.map((pose, i) => draw(pose, directions[i], {}, new Map()))

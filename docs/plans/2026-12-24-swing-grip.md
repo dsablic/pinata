@@ -9,7 +9,7 @@ and when the arm comes through, it points behind the dwarf. The owner saw no swi
 - In a `swing` attack the item leaves its carried angle and points out of the fist along the forearm, tilted back
   against the swing. It eases in before the arm is up and back out before the take ends.
 - The rule is for whatever the swinging arm carries, imported or not: the right arm, or the left if only it carries
-  something, with the take mirrored. The item's direction is from the hand to the carried joint farthest from it.
+  something, with the take mirrored. The item's direction is from the hand to its tip.
 - Casts, thrusts, punches and all other takes keep the carried angle.
 
 ## Gates (fixed before building)

@@ -18,7 +18,8 @@ import type { Pose } from '../motion/pose.ts'
 import { FPS, pageEnvironment, pageSecondary, raisedRoot } from '../page/cast.ts'
 import type { CastOptions } from '../page/cast.ts'
 import { clonePainting, freshPainting, paintSprite, spriteBox } from '../page/sprite.ts'
-import type { Painting, Skinned, Sprite } from '../page/sprite.ts'
+import type { Painting, PaintOptions, Skinned, Sprite } from '../page/sprite.ts'
+import { heldItems } from '../motion/held.ts'
 import { footNames, legFootParts } from '../style/feet.ts'
 import { jointsOf } from '../page/walker.ts'
 import { project } from '../raster/camera.ts'
@@ -413,7 +414,9 @@ function drawFrame (
   const m = turned(frames[k], by)
   const placed = { joints: m.joints, curves: m.curves, anchor: m.position, yaw: m.yaw }
   const feet = footNames(subject.member.mannequin, subject.member.rig)
-  const sprite = paintSprite(subject.look, painting, box, placed, { painter: 'strip', footprints: grounded, feet })
+  const held = heldItems(subject.member.mannequin, subject.member.rig)
+  const options: PaintOptions = { painter: 'strip', footprints: grounded, feet, held }
+  const sprite = paintSprite(subject.look, painting, box, placed, options)
   const travel = k === 0 ? [0, 0] as [number, number] : travelOf(box, frames[k - 1].position, m.position, by)
   return { image: sprite.image, sector: sprite.sector, travel, feet: feetOf(subject, m, sprite, box) }
 }

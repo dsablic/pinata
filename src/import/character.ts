@@ -18,7 +18,9 @@ import { bodyColours, bodyOf, CAPE, capeColours, withCape, withMiddles } from '.
 import type { CapeLook } from './cape.ts'
 import { bonesOf, cutParts, layerOf, nearFirst, widthsOf } from './cut.ts'
 import { figuresOf } from './figures.ts'
-import { facingOf, fitJoints, fittedPackage, groundUnder, restPixel, swappedSides, worstHeight, yawOf } from './fit.ts'
+import {
+  camera, facingOf, fitJoints, fittedPackage, groundUnder, restPixel, swappedSides, worstHeight, yawOf
+} from './fit.ts'
 import type { Bone } from './cut.ts'
 import type { Joints, Placed, Views } from './fit.ts'
 import { HUE_WEIGHT, LINE_LIGHTNESS, recoloured } from './convert.ts'
@@ -34,7 +36,7 @@ import { coloursIn, okLab, paletteOf } from './palette.ts'
 import { KNOWN } from './points.ts'
 import type { Marks, MarkedView, Point } from './points.ts'
 import { medianOf } from './samples.ts'
-import { holdingArms, isItem, ITEM_JOINTS, itemColours, withItemSeeds } from './item.ts'
+import { holdingArms, isItem, ITEM_JOINTS, itemColours, withEdges, withItemSeeds } from './item.ts'
 import type { ItemColours } from './item.ts'
 import { mirroredAsDrawn } from '../style/views.ts'
 import { carries, swingStyle } from './swing.ts'
@@ -491,7 +493,8 @@ function assembled (marks: Marks, { normalised, conversion }: Sized, turnable: V
     return marks.carrying?.includes(`hand${arm}`) ?? flat.some(cut => cut.carrying.includes(arm))
   })
   const free = SIDES.filter(arm => !carrying.includes(arm))
-  const files = fittedPackage(marks.name, joints, radii, swingStyle(free, holding))
+  const seen = [...cuts].map(([view, { parts }]) => ({ yaw: yawOf(view), parts }))
+  const files = fittedPackage(marks.name, withEdges(joints, seen, camera), radii, swingStyle(free, holding))
   const missing = VIEWS.filter(view => !arts.has(view))
   const lines = linesOf([...arts.values()], letters)
   const turned: Imported['turned'] = Object.fromEntries(missing.flatMap(view => {

@@ -937,7 +937,8 @@ stiffens); `swing` does the same in walks, runs and turns only, on top of `ampli
 holds a joint near its rest turn (0 free, 1 fixed) in everything but attacks; `offset` (fixed degrees `[x, y, z]` per
 joint), `variation`, `rate` and `stride` (0.5 to 2) are the other fields. A wrong joint name is reported with the file
 and path. In a `swing` attack the arm that holds the weapon is never damped, and the weapon turns to point out of the
-fist, whatever angle it is carried at.
+fist, whatever angle it is carried at. If its carried joints lie to one side of the haft, as an axe's blade joints do,
+that side leads the swing, so carry the blade's joints too.
 
 ### Cape and cloth in a skinned character
 

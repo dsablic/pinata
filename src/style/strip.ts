@@ -137,7 +137,7 @@ function corners (quad: Quad, low: number, high: number): Vec[] {
   ])
 }
 
-export type Lay = { length?: number, heading?: [number, number] }
+export type Lay = { length?: number, heading?: [number, number], rigid?: boolean }
 
 function laidPoints (points: Array<[number, number]>, heading?: [number, number]): Vec[] {
   const laid = distinct(points)
@@ -156,7 +156,7 @@ export function paintStrip (
   sprite: StripSprite,
   points: Array<[number, number]>,
   plot: (x: number, y: number, cell: string) => void,
-  { length, heading }: Lay = {}
+  { length, heading, rigid }: Lay = {}
 ): number {
   const height = sprite.rows.length
   const width = sprite.rows[0].length
@@ -165,7 +165,7 @@ export function paintStrip (
   const high = height - 0.5 - pivotY
   const laid = laidPoints(points, heading)
   const { floor, ceiling } = lengthBounds(sprite.pivotB[0] - sprite.pivotA[0])
-  const target = Math.min(ceiling, Math.max(floor, length ?? arcLength(laid)))
+  const target = Math.min(ceiling, Math.max(rigid === true ? 1 : floor, length ?? arcLength(laid)))
   const path = laidTo(laid, target)
   const quads = buildQuads(sprite, path)
   const boxes = quads.map(quad => corners(quad, low, high))

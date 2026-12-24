@@ -4,12 +4,14 @@ import { attackOf } from '../src/formats/attack.ts'
 import { armsOf } from '../src/formats/rig.ts'
 import { buildDatabase } from '../src/mocap/database.ts'
 import { createPlayer } from '../src/mocap/player.ts'
-import { add, dot, length, sub } from '../src/math/vec.ts'
+import { add, dot, length, normalize, sub } from '../src/math/vec.ts'
 import type { Vec3 } from '../src/math/vec.ts'
 import { assertClose } from './helpers.ts'
 import { character, loadClip, loadClips, retargetOptions } from './mocap-fixtures.ts'
 import { assemble, retargetRotations } from '../src/mocap/retarget.ts'
 import type { RetargetOptions } from '../src/mocap/retarget.ts'
+import { edgeOf } from '../src/motion/held.ts'
+import type { ArmLimb } from '../src/formats/limbs.ts'
 
 const EAST = Math.PI / 2
 
@@ -63,7 +65,7 @@ test('a composed cast draws the hands back, thrusts them forward past the should
   }
 })
 
-type Swung = { hand: Vec3, item: Vec3 }
+type Swung = { hand: Vec3, reach: number, item: Vec3, pose: Record<string, Vec3> }
 const SWING_CLIPS = [loadClip('walk'), loadClip('attack-swing')]
 
 function swungBy (options: RetargetOptions, tip: string, side = 'R'): Swung[] {
@@ -72,20 +74,30 @@ function swungBy (options: RetargetOptions, tip: string, side = 'R'): Swung[] {
   return take.frames.map(frame => {
     const { pose } = assemble(frame, options, hierarchy)
     const hand = pose[`hand${side}`]
-    return { hand: sub(hand, pose[options.rig.pelvis]), item: sub(pose[tip], hand) }
+    const [own, wrist] = [hand, pose[`wrist${side}`]].map(at => sub(at, pose[options.rig.pelvis]))
+    return { hand: own, reach: wrist[2], item: sub(pose[tip], hand), pose }
   })
+}
+
+function mirrorAcross ([x, y, z]: Vec3): Vec3 {
+  return [-x, y, z]
 }
 
 function turned (from: Vec3, to: Vec3): number {
   return Math.acos(Math.min(1, dot(from, to) / length(from) / length(to))) * 180 / Math.PI
 }
 
+function strikeEnd (frames: Swung[]): Swung {
+  const highest = Math.max(...frames.map(({ hand }) => hand[1]))
+  const top = frames.findIndex(({ hand }) => hand[1] === highest)
+  return frames.slice(top, top + 13).reduce((far, one) => one.reach > far.reach ? one : far)
+}
+
 function assertSwings (name: string, frames: Swung[]): void {
   const size = length(frames[0].item)
   const highest = Math.max(...frames.map(({ hand }) => hand[1]))
   const top = frames.findIndex(({ hand }) => hand[1] === highest)
-  const strike = frames.slice(top, top + 13)
-  const end = strike.reduce((far, one) => one.hand[2] > far.hand[2] ? one : far)
+  const end = strikeEnd(frames)
   assert.ok(frames[top].item[1] >= 0.25 * size, `${name}: ${frames[top].item[1]} above the raised hand, of ${size}`)
   assert.ok(end.item[2] >= 0.5 * size, `${name}: ${end.item[2]} ahead of the hand, of ${size}`)
   const swept = turned([0, ...frames[top].item.slice(1)] as Vec3, [0, ...end.item.slice(1)] as Vec3)
@@ -104,6 +116,26 @@ test('a swing raises the weapon over the hand, brings it down before the body an
     const frames = swungBy(retargetOptions(name), tip)
     assertSwings(name, frames)
     assertSmooth(name, frames)
+  }
+})
+
+test('the edge of an axe leads the swing and turns steadily, in either hand', () => {
+  const options = retargetOptions('dwarf')
+  const { carried } = options.rig.limbs.find(limb => limb.kind === 'arm' && limb.side === 'right') as ArmLimb
+  const limbs = options.rig.limbs.map(limb => limb.kind !== 'arm'
+    ? limb
+    : { ...limb, carried: limb.side === 'left' ? carried : undefined })
+  const across = Object.fromEntries(carried!.map(joint => [joint, mirrorAcross(options.rest[joint])]))
+  const rest = { ...options.rest, ...across }
+  const mannequin = { ...options.mannequin, joints: { ...options.mannequin.joints, ...across } }
+  const left = { ...options, rig: { ...options.rig, limbs }, rest, mannequin }
+  for (const [side, own] of [['R', options], ['L', left]] as const) {
+    const frames = swungBy(own, 'axeTop', side)
+    const edge = ({ pose }: Swung): Vec3 => normalize(edgeOf(pose, `hand${side}`, 'axeTop', carried!))
+    const end = edge(strikeEnd(frames))
+    assert.ok(end[1] <= -0.7, `${side}: the edge points ${end} at the end of the strike`)
+    const most = Math.max(...frames.slice(1).map((frame, i) => turned(edge(frames[i]), edge(frame))))
+    assert.ok(most <= 60, `${side}: the edge turns ${most} degrees in one frame`)
   }
 })
 
@@ -126,7 +158,7 @@ test('a weapon in the left hand is swung as one in the right', () => {
     const limbs = options.rig.limbs.map(limb => limb.kind !== 'arm'
       ? limb
       : { ...limb, carried: limb.side === 'left' ? [tip] : undefined })
-    const rest = { ...options.rest, [tip]: [-options.rest[tip][0], options.rest[tip][1], options.rest[tip][2]] as Vec3 }
+    const rest = { ...options.rest, [tip]: mirrorAcross(options.rest[tip]) }
     const frames = swungBy({ ...options, rig: { ...options.rig, limbs }, rest, style: undefined }, tip, 'L')
     assertSwings(name, frames)
     assertSmooth(name, frames)

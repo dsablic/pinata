@@ -904,6 +904,10 @@ Plan: [page world](plans/2026-10-31-page-world.md).
   the captured forearm turns 94 degrees in one. The turn in and the turn out each keep to one way round: the shortest
   way changes sides from one frame to the next where the carried and the swung direction are opposite. Style
   amplitudes below 1 on the holding arm count as 1 in its swing.
+- An item with an edge is rolled about its haft so that the edge leads the swing (`src/motion/held.ts`): aiming the
+  haft alone struck the dwarf's axe with the blade up. The edge is the sum of the carried joints' offsets from the
+  line through hand and tip, so a crossguard, which reaches both ways, makes none. The tip is the far end of the part
+  the hand lies on: the farthest joint can be a corner of the blade.
 - One arm swings: the right one if it holds something, else the left, with the take mirrored, as the captured chop is
   led by the right hand. What the other hand holds keeps its angle.
 - A jump takes about 1.1 s from command to the end of its landing (the crouch at most 0.4 s, against the dip's
@@ -1018,6 +1022,14 @@ Plan: [page world](plans/2026-10-31-page-world.md).
 
 ### skins.ts
 
+- A held item with an edge is drawn from the view that shows its edge as the camera sees it, mirrored if the edge is
+  on the other side; the body's view is kept while it is nearly as good, so a carried axe does not flicker. A view
+  chosen by the body's facing alone drew a rolled axe edge-on, or with its blade on the wrong side. Drawn from another
+  view, an imported item gets its haft filled where the fist hid it (`gripFilled`).
+- The parts of an item made of several are drawn at their true length. The least length of a strip (60% of its sprite)
+  kept a haft that points at the camera long while the blade stood where it truly ended, in the middle of the axe.
+- In a mirrored direction the drawn place of an item only one hand holds is measured from that hand. Measured from the
+  other hand's place, the left-facing dwarf struck backwards over its shoulder.
 - On an `asDrawn` skin a part whose joint follows cloth is drawn row by row: each row moves by as much as the cloth
   has moved there from its rest, and a row is repeated where the cloth stretches. Rows are not turned, so the pixels
   stay those of the art; a cape that streams far back gets thin. A part that lies more across than down, such as a
@@ -2227,6 +2239,9 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 
 ### `item.ts`
 
+- An item that reaches clearly further to one side of the line from hand to tip gets a joint there, `itemEdgeL` or
+  `itemEdgeR`, from the view in which it reaches furthest (`withEdges`). It is measured, not marked, as nothing else
+  needs the point. A sword's guard reaches about as far on both sides and gets none.
 - The item is cut by distance from its line, not taken by its colours. Taking only its own colours left pieces of an
   axe in the air; a few body pixels too many are filled in behind it.
 - A colour that is foreign to the item only makes growth dearer. Off the body nothing competes, so a blade is taken

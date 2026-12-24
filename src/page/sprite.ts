@@ -1,4 +1,5 @@
 import type { Vec3 } from '../math/vec.ts'
+import type { Held } from '../motion/held.ts'
 import type { Pose } from '../motion/pose.ts'
 import { makeCamera } from '../raster/camera.ts'
 import type { Camera } from '../raster/camera.ts'
@@ -17,7 +18,9 @@ export type Painting = {
   anchors: Map<string, [number, number]>
 }
 export type Placed = { joints: Pose, curves: Record<string, Vec3[]>, anchor: Vec3, yaw: number }
-export type PaintOptions = { painter?: 'strip' | 'rotate', footprints?: boolean, feet?: readonly string[] }
+export type PaintOptions = {
+  painter?: 'strip' | 'rotate', footprints?: boolean, feet?: readonly string[], held?: readonly Held[]
+}
 
 const CAMERA_ELEVATION_DEGREES = 8
 const SPRITE_BOX_IN_CHARACTER_HEIGHTS = 1.6
@@ -70,7 +73,8 @@ export function paintSprite (
   const { image, owner, parts, sector } = renderSkinnedLayers({
     mannequin, pose: { ...mannequin.joints, ...pose }, skin, camera: box, yaw: placed.yaw, view: painting.view,
     ...painted, curves, footprints: options.footprints === true,
-    ...(options.feet === undefined ? {} : { feet: options.feet })
+    ...(options.feet === undefined ? {} : { feet: options.feet }),
+    ...(options.held === undefined ? {} : { held: options.held })
   })
   const layers = { parts, ...(owner === undefined ? {} : { owner }), ...(sector === undefined ? {} : { sector }) }
   return { image, camera: box, ...layers }

@@ -1,14 +1,16 @@
+import { TRANSPARENT_CHAR } from '../formats/skin.ts'
 import type { ViewName } from '../formats/skin.ts'
 import type { SkinPart } from '../formats/skin.ts'
 import { dot } from '../math/vec.ts'
 import type { Vec3 } from '../math/vec.ts'
 import type { Camera } from '../raster/camera.ts'
 
+export const VIEW_BY_SECTOR = ['front', 'frontSide', 'side', 'backSide', 'back'] as const
+
 export type ViewChoice = { view: ViewName, mirror: boolean, sector: number }
 
 const SECTOR = Math.PI / 4
 const HYSTERESIS = 10 * Math.PI / 180
-const BY_SECTOR: ViewName[] = ['front', 'frontSide', 'side', 'backSide', 'back']
 
 export function facingAngle (camera: Camera, yaw: number): number {
   const forward: Vec3 = [Math.sin(yaw), 0, Math.cos(yaw)]
@@ -23,7 +25,7 @@ export function chooseView (facing: number, previous?: number): ViewChoice {
     if (Math.abs(off) <= SECTOR / 2 + HYSTERESIS) sector = previous
   }
   if (sector === -4) sector = 4
-  return { view: BY_SECTOR[Math.abs(sector)], mirror: sector < 0, sector }
+  return { view: VIEW_BY_SECTOR[Math.abs(sector)], mirror: sector < 0, sector }
 }
 
 export function counterpart (name: string): string {
@@ -85,6 +87,38 @@ export function fittedAsDrawn (sprite: SkinPart, ratio: number): SkinPart {
     ? resampled(rows, from, to, target)
     : rows.map(row => resampled([...row], from, to, target).join(''))
   return { ...sprite, rows: fit, pivotA: moved(pivotA), pivotB: moved(pivotB) }
+}
+
+const HAFT = [-1, 0, 1]
+const PAST_CAP = 2
+
+export function gripFilled (sprite: SkinPart): SkinPart {
+  const { rows, pivotA, pivotB } = sprite
+  if (rows === undefined || pivotA === undefined || pivotB === undefined) return sprite
+  const [dx, dy] = [pivotB[0] - pivotA[0], pivotB[1] - pivotA[1]]
+  const steps = Math.max(Math.abs(dx), Math.abs(dy))
+  const isUpright = Math.abs(dy) >= Math.abs(dx)
+  const cellAt = (step: number, across: number): [number, number] => {
+    const [x, y] = [dx, dy].map((d, k) => pivotA[k] + Math.round(d * step / steps))
+    return isUpright ? [x + across, y] : [x, y + across]
+  }
+  const keyAt = (step: number, across: number): string => {
+    const [x, y] = cellAt(step, across)
+    return rows[y]?.[x] ?? TRANSPARENT_CHAR
+  }
+  const isBare = Array.from({ length: steps + 1 }, (_, step) => {
+    return HAFT.every(across => keyAt(step, across) === TRANSPARENT_CHAR)
+  })
+  const last = isBare.lastIndexOf(true)
+  if (last < 0 || last + PAST_CAP > steps) return sprite
+  const filled = rows.map(row => [...row])
+  for (let step = Math.max(0, isBare.indexOf(true) - 1); step < last + PAST_CAP; step++) {
+    for (const across of HAFT) {
+      const [x, y] = cellAt(step, across)
+      if (filled[y]?.[x] !== undefined) filled[y][x] = keyAt(last + PAST_CAP, across)
+    }
+  }
+  return { ...sprite, rows: filled.map(row => row.join('')) }
 }
 
 export function mirroredAsDrawn (sprite: SkinPart): SkinPart {

@@ -1,7 +1,7 @@
 import { createImage, getPixel, parseHex, setPixel, TRANSPARENT } from '../image.ts'
 import type { Image } from '../image.ts'
 import type { Mannequin, Part } from '../formats/mannequin.ts'
-import type { Arm, Skin, SkinPart } from '../formats/skin.ts'
+import type { Arm, Skin, SkinPart, ViewName } from '../formats/skin.ts'
 import { TRANSPARENT_CHAR } from '../formats/skin.ts'
 import { length as lengthOf, sub } from '../math/vec.ts'
 import type { Vec3 } from '../math/vec.ts'
@@ -10,9 +10,12 @@ import type { Camera } from '../raster/camera.ts'
 import type { Pose } from '../motion/pose.ts'
 import { cleanRotation, toGrid } from './rotsprite.ts'
 import {
-  chooseView, counterpart, facingAngle, fitted, fittedAsDrawn, mirrored, mirroredAsDrawn, spanOf
+  chooseView, counterpart, facingAngle, fitted, fittedAsDrawn, gripFilled, mirrored, mirroredAsDrawn, spanOf
 } from './views.ts'
+import { VIEW_BY_SECTOR } from './views.ts'
 import type { ViewChoice } from './views.ts'
+import { edgeShown } from '../motion/held.ts'
+import type { Held } from '../motion/held.ts'
 import type { Rotated } from './rotsprite.ts'
 import { drawOrder } from './order.ts'
 import { turnBetween, turnToWorld } from '../world/yaw.ts'
@@ -34,8 +37,11 @@ export type SkinnedOptions = {
   painter?: 'strip'
   order?: string[]
   yaw?: number
-  view?: { sector?: number }
+  view?: { sector?: number, held?: Record<string, HeldLook> }
+  held?: readonly Held[]
 }
+
+export type HeldLook = Pick<ViewChoice, 'view' | 'mirror'>
 
 type Screen = { x: number, y: number, depth: number }
 type Placement = {
@@ -52,7 +58,7 @@ type Placement = {
   curve?: { points: Array<[number, number]>, span: number }
   hang?: { shifts: Array<[number, number]>, span: number }
   points?: Array<[number, number]>
-  lay?: { length: number, heading: [number, number], joint: [number, number] }
+  lay?: { length: number, heading: [number, number], joint: [number, number], rigid?: boolean }
   drawn: number
   shown?: number
   missed?: number
@@ -74,6 +80,8 @@ const RESTING_PX = 1e-6
 export const NEAR_ARM_LAYER = 10
 export const ARM_LAYERS = 40
 const SNAP = 1e-9
+const BODY_VIEW_SLACK = 0.4
+const HELD_VIEW_SLACK = 0.5
 const SECTOR_ANGLE = Math.PI / 4
 const REST_YAW = Math.PI / 2
 const NEIGHBOURS: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]]
@@ -90,6 +98,43 @@ export function snapAbout (radians: number, rest: number, previous?: number): nu
 function restYaw (o: SkinnedOptions, choice: ViewChoice | undefined): number {
   if (choice === undefined || o.yaw === undefined) return REST_YAW
   return o.yaw - (facingAngle(o.camera, o.yaw) - choice.sector * SECTOR_ANGLE)
+}
+
+function heldLook (o: SkinnedOptions, held: Held, name: string, choice: ViewChoice): HeldLook {
+  const own = { view: choice.view, mirror: choice.mirror }
+  if (!held.hasEdge) return own
+  const views = o.skin.views as NonNullable<Skin['views']>
+  const toCamera = o.camera.forward.map(v => -v) as Vec3
+  const shownAt = (sector: number): number => {
+    const yaw = restYaw(o, { ...choice, sector })
+    const joints = [held.hand, ...held.carried].map(joint => [joint, turnToWorld(o.mannequin.joints[joint], yaw)])
+    return edgeShown(Object.fromEntries(joints), held, toCamera)
+  }
+  const isPaired = choice.mirror && views[choice.view].parts[counterpart(name)] !== undefined
+  const drawnAs = ({ view, mirror }: HeldLook): number => (mirror ? -1 : 1) * shownAt(VIEW_BY_SECTOR.indexOf(view))
+  const now = edgeShown({ ...o.mannequin.joints, ...o.pose }, held, toCamera)
+  const errorOf = (look: HeldLook): number => Math.abs(drawnAs(look) - now)
+  const nearest = VIEW_BY_SECTOR
+    .filter(view => views[view].parts[name]?.rows !== undefined)
+    .sort((a, b) => stepsBetween(a, choice.view) - stepsBetween(b, choice.view))
+  const looks = nearest.flatMap(view => [choice.mirror, !choice.mirror].map((mirror): HeldLook => ({ view, mirror })))
+  if (looks.length === 0) return own
+  const best = looks.reduce((least, look) => errorOf(look) < errorOf(least) - SNAP ? look : least)
+  const ownError = isPaired ? Math.abs(shownAt(choice.sector) - now) : errorOf(own)
+  const previous = o.view?.held?.[held.tip]
+  const kept = previous !== undefined && errorOf(previous) <= errorOf(best) + HELD_VIEW_SLACK ? previous : best
+  const look = ownError <= errorOf(best) + BODY_VIEW_SLACK ? own : kept
+  if (o.view !== undefined) o.view.held = { ...o.view.held, [held.tip]: look }
+  return look
+}
+
+function stepsBetween (a: ViewName, b: ViewName): number {
+  return Math.abs(VIEW_BY_SECTOR.indexOf(a) - VIEW_BY_SECTOR.indexOf(b))
+}
+
+function heldChoice (o: SkinnedOptions, name: string, choice: ViewChoice | undefined): ViewChoice | undefined {
+  const held = o.held?.find(({ parts }) => parts.includes(name))
+  return held === undefined || choice === undefined ? choice : { ...choice, ...heldLook(o, held, name, choice) }
 }
 
 function restAngle (o: SkinnedOptions, part: Part, choice: ViewChoice | undefined): number {
@@ -137,6 +182,7 @@ function chosenView (o: SkinnedOptions): ViewChoice | undefined {
   if (o.view !== undefined) {
     if (o.view.sector !== undefined && o.view.sector !== choice.sector) {
       for (const map of kept) map?.clear()
+      delete o.view.held
     }
     o.view.sector = choice.sector
   }
@@ -213,8 +259,13 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
   const yaw = restYaw(o, choice)
   const origin = project(o.camera, [0, 0, 0])
   const artOf = (joint: string): [number, number] => {
-    const [x, y] = joints?.[choice.mirror ? counterpart(joint) : joint] ?? [0, 0]
-    return [choice.mirror ? -x : x, y]
+    if (!choice.mirror) return joints?.[joint] ?? [0, 0]
+    const other = joints?.[counterpart(joint)]
+    const hand = o.held?.find(({ carried }) => carried.includes(joint))?.hand
+    if (other !== undefined || hand === undefined) return [-(other?.[0] ?? 0), other?.[1] ?? 0]
+    const [[x, y], [handX, handY]] = [joint, hand].map(name => joints?.[name] ?? [0, 0])
+    const [atX, atY] = artOf(hand)
+    return [atX - (x - handX), atY + y - handY]
   }
   const movedOf = (joint: string): Screen => {
     const now = project(o.camera, jointOf(o.mannequin, o.pose, joint))
@@ -302,6 +353,33 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
       return [now.x - still.x - begun.x, now.y - still.y - begun.y]
     })
   }
+  const heldPlacement = (part: Part, look: HeldLook, layer: number, a: Standing): Placement | undefined => {
+    const drawn = (o.skin.views as NonNullable<Skin['views']>)[look.view].parts[part.name]
+    if (drawn.rows === undefined || drawn.pivotA === undefined || drawn.pivotB === undefined) return undefined
+    const [from, to] = [part.a, part.b].map(joint => project(o.camera, jointOf(o.mannequin, o.pose, joint)))
+    const span = Math.hypot(drawn.pivotB[0] - drawn.pivotA[0], drawn.pivotB[1] - drawn.pivotA[1])
+    const key = `${part.name} ${look.view} ${look.mirror}`
+    const length = steadyLength(Math.hypot(to.x - from.x, to.y - from.y), o.lengths?.get(key))
+    o.lengths?.set(key, length)
+    const own = fittedAsDrawn(gripFilled(drawn), length / span)
+    const sprite = look.mirror ? mirroredAsDrawn(own) : own
+    const [start, end] = [sprite.pivotA, sprite.pivotB] as Array<[number, number]>
+    const heading = Math.atan2(end[1] - start[1], end[0] - start[0])
+    const angle = cleanStep(turnBetween(heading, Math.atan2(to.y - from.y, to.x - from.x)), o.angles?.get(key))
+    o.angles?.set(key, angle)
+    return {
+      name: part.name,
+      joints: [part.a, part.b],
+      layer: layerOf(part, layer),
+      rows: sprite.rows as string[],
+      pivot: start,
+      anchor: a.pixel,
+      angle,
+      depth: (from.depth + to.depth) / 2,
+      drawn: span,
+      shown: Math.hypot(end[0] - start[0], end[1] - start[1])
+    }
+  }
   const placedOf = (part: Part): Placement | undefined => {
     const drawn = parts[choice.mirror ? counterpart(part.name) : part.name] ?? parts[part.name]
     if (drawn === undefined || drawn.hidden === true) return undefined
@@ -324,6 +402,9 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
         hang: { shifts: hangingOf(part, curve), span: pivotB[1] - pivotA[1] }
       }
     }
+    const look = heldChoice(o, part.name, choice) as ViewChoice
+    const isTurned = look.view !== choice.view || look.mirror !== choice.mirror
+    if (isTurned) return heldPlacement(part, look, drawn.layer ?? 0, a)
     const rest = [b.art[0] - a.art[0], b.art[1] - a.art[1]]
     const now = [rest[0] + b.moved[0] - a.moved[0], rest[1] + b.moved[1] - a.moved[1]]
     const restLength = Math.hypot(...rest)
@@ -390,7 +471,9 @@ function stripPlacements (o: SkinnedOptions): Placement[] {
   const found: Placement[] = []
   for (const part of o.mannequin.parts) {
     const single = part.a === part.b
-    const shown = spriteFor(o, part.name, single, choice)
+    const look = heldChoice(o, part.name, choice)
+    const isRigid = o.held?.some(({ parts }) => parts.length > 1 && parts.includes(part.name)) === true
+    const shown = spriteFor(o, part.name, single, look)
     const { sprite, span } = shown
     if (sprite === undefined || sprite.hidden === true || sprite.rows === undefined || sprite.pivotA === undefined) {
       continue
@@ -419,7 +502,7 @@ function stripPlacements (o: SkinnedOptions): Placement[] {
       depth: (a.depth + b.depth) / 2,
       ...(points === undefined || laid === undefined
         ? {}
-        : { points, lay: layOf(laid, a, b, curve, points) }),
+        : { points, lay: { ...layOf(laid, a, b, curve, points), ...(isRigid ? { rigid: true } : {}) } }),
       drawn: span
     })
   }
@@ -439,7 +522,7 @@ function placements (o: SkinnedOptions): Placement[] {
     const single = part.a === part.b
     const length = steadyLength(arcLength(o, part, a, b), o.lengths?.get(part.name))
     if (!single) o.lengths?.set(part.name, length)
-    const { sprite, unmirrored, span } = spriteFor(o, part.name, single, choice, length)
+    const { sprite, unmirrored, span } = spriteFor(o, part.name, single, heldChoice(o, part.name, choice), length)
     if (sprite === undefined || sprite.hidden === true || sprite.rows === undefined || sprite.pivotA === undefined) {
       continue
     }

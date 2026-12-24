@@ -7,6 +7,8 @@ import { DEFAULT_JUMP_KIND } from '../mocap/jump.ts'
 import type { JumpKind } from '../mocap/jump.ts'
 import type { Pose } from '../motion/pose.ts'
 import type { RootState } from '../motion/script.ts'
+import { heldItems } from '../motion/held.ts'
+import type { Held } from '../motion/held.ts'
 import { footNames } from '../style/feet.ts'
 import { freshPainting, pageCamera, paintSprite, spriteBox } from './sprite.ts'
 import type { Painting, Skinned, Sprite } from './sprite.ts'
@@ -90,6 +92,7 @@ type Character<K> = {
   name: string
   look: Skinned
   feet: string[]
+  held: Held[]
   database: MotionDatabase
   walker?: Walker
   secondary: Secondary
@@ -177,7 +180,8 @@ export function createCast<K> (options: CastOptions): Cast<K> {
       }
       const secondary = pageSecondary(cast[i], options)
       const feet = footNames(cast[i].mannequin, cast[i].rig)
-      return [{ name: cast[i].name, look: look as Skinned, feet, database, secondary, ...fresh }]
+      const held = heldItems(cast[i].mannequin, cast[i].rig)
+      return [{ name: cast[i].name, look: look as Skinned, feet, held, database, secondary, ...fresh }]
     })
     .slice(0, options.count)
   const heightOf = (c: Character<K>): number => Math.max(...Object.values(c.database.options.rest).map(p => p[1]))
@@ -265,7 +269,7 @@ export function createCast<K> (options: CastOptions): Cast<K> {
     const anchor: Vec3 = [x, anchorHeight(frame), z]
     const placed = { joints: frame.joints, curves: c.secondary.curves(), anchor, yaw: frame.root.yaw }
     const box = spriteBox(c.look, spritePerMetre)
-    const sprite = paintSprite(c.look, c.painting, box, placed, { ...options, feet: c.feet })
+    const sprite = paintSprite(c.look, c.painting, box, placed, { ...options, feet: c.feet, held: c.held })
     c.sprite = { ...sprite, frame }
     return c.sprite
   }

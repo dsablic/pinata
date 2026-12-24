@@ -1430,6 +1430,13 @@ test('an item leaves no crumb of its outline with the body', () => {
   }
 })
 
+test('an axe gets an edge on the side its blade is drawn, a sword gets none', () => {
+  const [knight, dwarf] = [HELD.knight, HELD.dwarf].map(({ look }) => look.skin.mannequin.joints)
+  assert.equal(knight.itemEdgeR, undefined)
+  const edge = sub(dwarf.itemEdgeR, dwarf.handR)
+  assert.ok(edge[0] <= -0.2 && Math.abs(edge[2]) <= 0.1, `the edge is at ${edge} from the hand`)
+})
+
 test('the fist leaves no gap in the item it covers', () => {
   const { rows = [] } = HELD.dwarf.look.skin.skin.views!.side.parts.itemR
   const empty = rows.filter(row => /^\.*$/.test(row)).length

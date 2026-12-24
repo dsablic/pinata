@@ -1099,7 +1099,7 @@ test('a points file names the joint that is unknown, unmarked or malformed', () 
 
 function widerArms ({ files }: Imported): string[] {
   const { style } = files['retarget.json'] as { style?: MotionStyle }
-  return Object.entries(style?.amplitude ?? {}).filter(([, scale]) => scale > 1).map(([joint]) => joint).sort()
+  return Object.entries(style?.swing ?? {}).filter(([, scale]) => scale > 1).map(([joint]) => joint).sort()
 }
 
 const armsOf = (...arms: string[]): string[] => ['elbow', 'shoulder'].flatMap(joint => arms.map(arm => joint + arm))

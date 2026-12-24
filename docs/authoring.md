@@ -100,11 +100,11 @@ images and marks the joints in pixels of each image:
 - After a conversion, look at `inputs/comparison.png` (the character at the chosen height, 48 and 64 px) and clean the
   sprites up in `skin.json`. A `lost detail` line names a small feature the height could not carry (an eye, a buckle),
   where it was, and the height that keeps it.
-- The arms swing wider than the captured walk (`style.amplitude` in `retarget.json`: shoulders 2.5, elbows 1.5), as hand
-  animators draw them at this size; attacks do not change. An arm that carries something keeps the captured swing. Say
-  which hands do with `"carrying": ["handR"]` beside `"name"` in the points file, or `[]` for none. Without it the
-  import guesses from the front and back views and names the arm in a `note` line; an upright sword or a small weapon
-  is missed, and a cloak wider than the arms counts as one.
+- The arms swing wider than the captured walk (`style.swing` in `retarget.json`: shoulders 2.5, elbows 1.5), as hand
+  animators draw them at this size; idles, attacks and jumps do not change. An arm that carries something keeps the
+  captured swing. Say which hands do with `"carrying": ["handR"]` beside `"name"` in the points file, or `[]` for
+  none. Without it the import guesses from the front and back views and names the arm in a `note` line; an upright
+  sword or a small weapon is missed, and a cloak wider than the arms counts as one.
 - `roundTrip` compares the character at rest with the art and must pass. It says nothing about where the parts were
   cut: look at `pinata render` or an export for that. The `to draw` lines name what the art did not
   show: the filled-in pixels under other parts, and the missing views that start as copies of the nearest one. Edit
@@ -116,7 +116,10 @@ images and marks the joints in pixels of each image:
   art's colours and at its size.
 - Paint a view over its guide, on the same canvas, with the feet and joints where they are and in the colours the art
   has (all views share 32), then import `inputs/points.json` into a new directory; it already names every view and its
-  joints.
+  joints. Once the front, the side and the back are drawn, take `frontSide` and `backSide` out of that file unless you
+  painted them: they are then built from the drawn views.
+- A second import writes a new package: changes made by hand to `rig.json`, `mannequin.json`, `retarget.json` or
+  `skin.json` of the first are not carried over.
 - The skin is `"asDrawn": true`: each sprite is kept as it stands in its view, with pivots at its two joints, up to 32
   colours and no outline added. A sprite without `pivotB` never turns (the head). A view's `joints` say where the art
   shows each joint, in pixels from the middle of the ground, x to the right and y down.
@@ -919,8 +922,9 @@ Both fields are optional. `hang` says which joints follow the chest and the head
 shoulders, the head and everything on the upper torso (cape anchors, an emblem) under `chest`, and the hat, face, eyes
 and plume under `head`, so they turn with the spine and neck; a joint named nowhere moves rigidly with its parent.
 `style.amplitude` scales a joint's captured movement (1.3 on hips and 1.8 on shoulders livens a stiff walk; below 1
-stiffens); `offset` (fixed degrees `[x, y, z]` per joint), `variation`, `rate` and `stride` (0.5 to 2) are the other
-fields. A wrong joint name is reported with the file and path.
+stiffens); `swing` does the same in walks, runs and turns only; `offset` (fixed degrees `[x, y, z]` per joint),
+`variation`, `rate` and `stride` (0.5 to 2) are the other fields. A wrong joint name is reported with the file and
+path.
 
 ### Cape and cloth in a skinned character
 

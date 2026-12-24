@@ -23,5 +23,5 @@ export type Styled = { style?: MotionStyle }
 export function swingStyle (free: Arm[]): Styled {
   if (free.length === 0) return {}
   const scales = Object.entries(SWING).flatMap(([joint, scale]) => free.map(arm => [`${joint}${arm}`, scale]))
-  return { style: { amplitude: Object.fromEntries(scales) } }
+  return { style: { swing: Object.fromEntries(scales) } }
 }

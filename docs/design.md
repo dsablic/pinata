@@ -655,6 +655,8 @@ Plan: [page world](plans/2026-10-31-page-world.md).
   stiffer); `offset` turns a joint by fixed degrees in the body frame (a forward hunch is a positive x on the chest);
   `variation` adds a fixed, seeded offset of up to that many degrees to every aimed or turned joint, so two characters
   with one style still differ; `rate` scales playback speed and `stride` the length of the path.
+- `swing` multiplies `amplitude` in walks, runs and turns only. A swing wide enough for a small walk brings an idle
+  hand up to the face and turns a punch into flailing; `amplitude` still scales every take, attacks included.
 - The mean rotation is the normalized sum of the quaternions, each turned to the first one's hemisphere.
 
 ### `database.ts`
@@ -2141,7 +2143,9 @@ runs the first step alone: images of one character in, one pixel per art pixel o
   than 60% of the row goes, since what is left of a neck between shoulders is a stick.
 - Below the neck the head can also hold a piece of the body's outline, which turned into a loose strand beside the
   back. A piece at most as wide as an outline and less than a quarter in other colours is left out; the finished
-  figure's outline closes what it leaves. A thin braid in the outline colour goes with it, wide hair stays.
+  figure's outline closes what it leaves. A thin braid in the outline colour goes with it, wide hair stays. So does a
+  chin tip of up to 3 px whose outline alone reaches below the neck: keeping pieces under 3 rows high brought a strip
+  of armour back under a knight's beard.
 - Rows of the two views are matched by their height over the ground, not from the neck, which the views may mark at
   different heights.
 - The side view's head counts only down to the neck: the cut can leave a strip of cape or robe on it, which turned
@@ -2271,7 +2275,7 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 ### `swing.ts`
 
 - The captured walk keeps the hands of a 48 px sprite on its hips, where hand animators swing them clear of the body,
-  so an import writes `style.amplitude` 2.5 for the shoulders and 1.5 for the elbows. The owner chose this amount by
+  so an import writes `style.swing` 2.5 for the shoulders and 1.5 for the elbows. The owner chose this amount by
   eye over the captured swing and 1.8 with plain elbows. It is written to `retarget.json`, where an author sees it.
 - An arm that carries something keeps the captured swing: widened, it would wave a sword about. The points file says
   which hands carry (`carrying`), since pixels alone cannot: the cut gives an upright blade to the upper arm and the

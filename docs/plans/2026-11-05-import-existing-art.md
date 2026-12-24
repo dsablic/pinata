@@ -135,3 +135,18 @@ side and back standing frames, with the points marked by an agent:
   illustration of a duchess ([feet on the ground](2026-12-24-imported-feet.md)).
 
 Open in batch A: the small sprite's failing gates.
+
+Batches B and C, on the two LPC characters unless named, three judges, controls held:
+
+| Gate | Result |
+|---|---|
+| Directions | walk met: 40 of 48 (83%). Idle not met: 40 of 48 (83% against 90%). Front-left and front-right not met: 6 of 12 each, named "front" otherwise |
+| Motion against hand animation | not met: never preferred, tied in 7 of 36 answers (19% against 40%) |
+| A fresh agent imports | a passing `check` on the 6th run and a passing export from the LPC knight's three views; open, since it used the command line and not the MCP server |
+| From one view | a passing `check` on the 5th run and a passing export from the front alone; idle directions not met: 20 of 24 (83% against 90%) |
+
+- Both agents lowered the arm swing by hand, because an idle hand came up to the face. The wide swing applies to walks
+  and runs only ([arm swing](2026-12-24-imported-arm-swing.md)).
+- In side walks the two legs share their shades and merge as they pass, which hand animation avoids with a darker far
+  leg. Built and [not in the tool](2026-12-24-far-limbs.md): judges did not prefer it often enough.
+- A front three-quarter view built from the drawn ones is read as the front half the time.

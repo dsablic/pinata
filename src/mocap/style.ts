@@ -9,6 +9,7 @@ import { isSpanKey } from './span.ts'
 
 export type MotionStyle = {
   amplitude?: Record<string, number>
+  swing?: Record<string, number>
   offset?: Record<string, [number, number, number]>
   variation?: number
   seed?: number
@@ -22,13 +23,14 @@ const STYLE_SCHEMA: Schema = {
   kind: 'object',
   fields: {
     amplitude: { kind: 'map', of: { kind: 'number', min: 0, max: 3 }, note: 'joint to a scale of its movement' },
+    swing: { kind: 'map', of: { kind: 'number', min: 0, max: 3 }, note: 'the same, in walks, runs and turns only' },
     offset: { kind: 'map', of: { kind: 'vec3' }, note: 'joint to a fixed turn [x, y, z] in degrees' },
     variation: { kind: 'number', min: 0, max: 20, note: 'degrees of seeded offset on every joint' },
     seed: { kind: 'number', integer: true },
     rate: { kind: 'number', min: 0.5, max: 2, note: 'playback speed' },
     stride: { kind: 'number', min: 0.5, max: 2, note: 'scale of the path' }
   },
-  optional: ['amplitude', 'offset', 'variation', 'seed', 'rate', 'stride']
+  optional: ['amplitude', 'swing', 'offset', 'variation', 'seed', 'rate', 'stride']
 }
 
 export function validateStyle (input: unknown): Validated<MotionStyle> {
@@ -60,7 +62,7 @@ export function applyStyle (frames: BodyFrame[], style: MotionStyle): void {
     return [joint, multiply(varied, fixed)]
   }))
   for (const joint of joints) {
-    const amplitude = style.amplitude?.[joint] ?? 1
+    const amplitude = (style.amplitude?.[joint] ?? 1) * (style.swing?.[joint] ?? 1)
     const mean = amplitude === 1 ? undefined : meanRotation(frames.map(frame => frame.rotations[joint]))
     const turn = turns.get(joint) as Matrix
     for (const frame of frames) {

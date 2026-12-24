@@ -235,8 +235,7 @@ function isPerformance (clip: Clip): clip is Performed {
 }
 
 function performanceOf (clip: Performed, options: RetargetOptions): PerformanceTake {
-  const style = clip.kind === 'attack' ? {} : { style: options.style }
-  const frames = retargetRotations(clip, { ...options, ...style })
+  const frames = retargetRotations(clip, options)
   const played = clip.kind === 'idle' ? loopedFrames(frames) : frames
   const attack = clip.kind === 'attack' ? { attack: clip.attack ?? 'punch' } : {}
   return { name: clip.name, kind: clip.kind, fps: clip.fps, frames: played, ...attack }
@@ -287,12 +286,17 @@ export function clipSpeed (clip: Clip): number {
   return Math.hypot(last[0] - first[0], last[2] - first[2]) / ((clip.frames.length - 1) / clip.fps)
 }
 
+function withoutSwing (options: RetargetOptions): RetargetOptions {
+  return options.style === undefined ? options : { ...options, style: { ...options.style, swing: undefined } }
+}
+
 export function buildDatabase (clips: Clip[], options: RetargetOptions, attack: AttackKind = 'punch'): MotionDatabase {
   const hierarchy = hierarchyOf(options.rig, options.map)
   const walking = clips.filter(clip => clip.kind === undefined)
   const entries = walking.map(clip => entryOf(clip, options, hierarchy))
-  const jumpTakes = clips.filter(clip => clip.kind === 'jump').map(clip => jumpTakeOf(clip, options, hierarchy))
-  const performances = performancesOf(clips, options, attack)
+  const unswung = withoutSwing(options)
+  const jumpTakes = clips.filter(clip => clip.kind === 'jump').map(clip => jumpTakeOf(clip, unswung, hierarchy))
+  const performances = performancesOf(clips, unswung, attack)
   const candidates = candidatesOf(entries)
   return {
     entries,

@@ -14,8 +14,8 @@ Swing is the widest less the narrowest silhouette between 55% and 75% of the hei
 
 ## Design
 
-- `import` writes `style.amplitude` for shoulders and elbows to `retarget.json`, so the author sees and can change it.
-  Attacks ignore the style already (`database.ts`); runs and idles take it.
+- `import` writes `style.swing` for shoulders and elbows to `retarget.json`, so the author sees and can change it.
+  Walks, runs and turns take it. Idles, attacks and jumps play as captured: widened, an idle hand reaches the face.
 - The amount is one default for every import, chosen by the owner on a page that shows the candidates beside the hand
   animation. A side that carries something keeps the captured swing.
 - The points file names the hands that carry something (`carrying`). Without it the import guesses from how far the

@@ -40,7 +40,7 @@ reliably. In the roadmap's order:
    ground](plans/2026-12-24-imported-feet.md), and `check` passes on six of eight characters. The [ML
    proposal](proposals/ml-augmentation.md) shapes its inputs (files plus optional providers). The imported LPC
    characters give the same-art pairs (walk, slash, thrust, cast) for the next review.
-2. **[Game feel](plans/2026-12-24-game-feel.md), batch A:** the swing first. A pose-to-pose layer with named phases
+2. **[Game feel](plans/2026-12-24-game-feel.md), batch C:** the idle. A pose-to-pose layer with named phases
    (anticipation, strike, follow-through, hold, recover) for idles, attacks, jumps and reactions; a resting pose under
    every idle with cloth that answers the breath; holds and stepping on twos (as per-frame durations, not repeated
    frames) and the feel filter as export settings; `check` reading the phases. Judged by round three of the owner's

@@ -2295,6 +2295,15 @@ runs the first step alone: images of one character in, one pixel per art pixel o
   width is taken for the near one's and drawn as a copy (the rogue's, from the side). An item cut with the near limb is
   copied with it, so a sword held at the leg can show twice. Pieces no bone reaches join the part nearest to them, so no
   pixel is lost.
+- The cut follows the neck, so the top of a beard went to the head and the rest to the chest, and a dwarf who bent
+  into a blow left his beard behind. Torso pixels that touch the head in one of its colours go to the head, with what
+  joins them in a like shade (a highlight the head lacks, but not a coat) (`hanging.ts`). Clothes in a colour of the
+  head are told apart in two ways. At most 20% of a beard's colour lies on the arms and legs: beards had 0 to 12%
+  there, as an arm's cut takes a few of their pixels, clothes and skin 25% and more. And over all views at least 70%
+  of the colour on the torso is in the hanging piece: a tunic as green as its hood is all over the body, even if one
+  view shows little of it. A piece wider than the head or over 40% of the torso stays, as it is a robe under a hood. A
+  scarf or long hair goes with the head as a beard does. A beard that a drawn line parts from the head stays with the
+  torso.
 - An outline between two parts can go to the wrong one as a line one pixel wide, which then sticks out when the part
   turns. A pixel in no 2x2 block of its part joins the neighbouring part it touches most, and so does a piece of a part
   cut off from its bone, which would float once the part over it moves.

@@ -21,7 +21,8 @@ import { figuresOf } from './figures.ts'
 import {
   camera, facingOf, fitJoints, fittedPackage, groundUnder, restPixel, swappedSides, worstHeight, yawOf
 } from './fit.ts'
-import type { Bone } from './cut.ts'
+import type { Bone, Owned } from './cut.ts'
+import { headColours, withHanging } from './hanging.ts'
 import type { Joints, Placed, Views } from './fit.ts'
 import { HUE_WEIGHT, LINE_LIGHTNESS, recoloured } from './convert.ts'
 import { conversionOf, DEFAULT_HEIGHT } from './conversion.ts'
@@ -168,7 +169,9 @@ function linesOf (arts: Art[], letters: Map<number, string>): string[] {
 }
 
 type CutView = Drawn & { hidden: Hidden[], carrying: Arm[], pixels: Record<string, Pixels> }
-type Cutting = { joints: Joints, letters: Map<number, string>, cape: CapeLook, items: ItemColours, front?: CutView }
+type Boned = { bones: Bone[], owned: Owned }
+type Colours = { joints: Joints, cape: CapeLook, items: ItemColours }
+type Cutting = Boned & { joints: Joints, letters: Map<number, string>, front?: CutView }
 
 function fittedPoints (view: ViewName, { placed }: Art, joints: Joints): Record<string, Point> {
   const { points, centre, ground } = placed
@@ -205,8 +208,23 @@ function itemsIn (arts: Map<ViewName, Art>, joints: Joints): ItemColours {
   return itemColours(holdingArms([joints]).length === 0 ? [] : shown, holdingArms([joints]))
 }
 
-function cutView (view: ViewName, art: Art, { joints, letters, cape, items, front }: Cutting): CutView {
-  const { image, placed: { centre, ground }, tall } = art
+function bonedView (view: ViewName, art: Art, { joints, cape, items }: Colours): Boned {
+  const fitted = fittedPoints(view, art, joints)
+  const held = withItemSeeds(bonesIn(view, art, joints), fitted, art.tall, items)
+  const bones = withCape(held, art.image, fitted, view, cape, art.tall)
+  return { bones, owned: cutParts(art.image, bones) }
+}
+
+function bonedViews (arts: Map<ViewName, Art>, colours: Colours): Map<ViewName, Boned> {
+  const boned = [...arts].map(([view, art]) => ({ view, image: art.image, ...bonedView(view, art, colours) }))
+  const outline = outlineOf(edgesIn([...arts.values()]))
+  const isLine = (rgb: number): boolean => isDark(outline) && lineOf(outline)(rgb)
+  const own = headColours(boned, isLine)
+  return new Map(boned.map(({ view, bones, ...cut }) => [view, { bones, owned: withHanging(cut, own, isLine) }]))
+}
+
+function cutView (view: ViewName, art: Art, { joints, letters, bones, owned, front }: Cutting): CutView {
+  const { image, placed: { centre, ground } } = art
   const fitted = fittedPoints(view, art, joints)
   const { parts } = bodyOf(joints)
   const keys = Array.from({ length: image.width * image.height }, (_, i) => {
@@ -214,12 +232,9 @@ function cutView (view: ViewName, art: Art, { joints, letters, cape, items, fron
   })
   const colours = new Map(keys.map((key, i) => [key, getPixel(image, i % image.width, Math.floor(i / image.width))]))
   const local = (p: Point): Point => [p[0] - centre, p[1] - ground]
-  const held = withItemSeeds(bonesIn(view, art, joints), fitted, tall, items)
-  const bones = withCape(held, image, fitted, view, cape, tall)
   const placed = bones.map(bone => {
     return { ...bone, a: local(bone.a), b: local(bone.b), ...(bone.area ? { area: bone.area.map(local) } : {}) }
   })
-  const owned = cutParts(image, bones)
   const outline = outlineOf(edgesOf(image))
   const donors = Object.fromEntries(placed.flatMap(({ name, a: [x, y] }): [string, Pixels][] => {
     const behind = name === CAPE ? undefined : front?.pixels[name]
@@ -477,10 +492,11 @@ function assembled (marks: Marks, { normalised, conversion }: Sized, turnable: V
   const cape = capeLook(arts, joints)
   const items = itemsIn(arts, joints)
   const holding = holdingArms([joints])
+  const boned = bonedViews(arts, { joints, cape, items })
   const cuts = new Map<ViewName, CutView>()
   for (const [view, art] of arts) {
     const front = isCaped && view === 'back' ? cuts.get('front') : undefined
-    cuts.set(view, cutView(view, art, { joints, letters, cape, items, front }))
+    cuts.set(view, cutView(view, art, { joints, letters, front, ...boned.get(view) as Boned }))
   }
   refuseLost(cuts, CAPE, 'no cape was found between its corners: mark the hem corners on the cape\'s own colours, ' +
     'not on its outline or on the body, or give a back view')

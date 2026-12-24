@@ -197,7 +197,7 @@ function grown (image: Image, bones: Bone[]): Grown {
   return { cost, owner }
 }
 
-function reachedFrom (starts: number[], width: number, isOpen: (at: number) => boolean): number[] {
+export function reachedFrom (starts: number[], width: number, isOpen: (at: number) => boolean): number[] {
   const found = [...new Set(starts.filter(isOpen))]
   const seen = new Set(found)
   for (const at of found) {

@@ -13,6 +13,8 @@ import { importCharacter } from '../src/import/character.ts'
 import type { Imported } from '../src/import/character.ts'
 import type { Skin, SkinPart, ViewName } from '../src/formats/skin.ts'
 import { bonesOf, cutParts, nearFirst, widthsOf } from '../src/import/cut.ts'
+import type { Owned } from '../src/import/cut.ts'
+import { headColours, withHanging } from '../src/import/hanging.ts'
 import { figuresOf, regionsOf } from '../src/import/figures.ts'
 import { camera, groundUnder } from '../src/import/fit.ts'
 import type { Guide } from '../src/import/guides.ts'
@@ -1420,6 +1422,51 @@ function piecesOf ({ rows = [] }: SkinPart): number[] {
     return [piece.length]
   })
 }
+
+test('a beard is cut with the head, down to its tip', () => {
+  const BEARD = ['#c8501f', '#f08a3c']
+  const { palette, views } = HELD.dwarf.look.skin.skin
+  const keys = Object.entries(palette).filter(([, rgb]) => BEARD.includes(rgb)).map(([key]) => key)
+  const beardIn = ({ rows = [] }: SkinPart): number => [...rows.join('')].filter(key => keys.includes(key)).length
+  for (const view of ['front', 'frontSide', 'side'] as const) {
+    const { head, torso } = views![view].parts
+    assert.ok(beardIn(head) >= 10, `${view}: the head has ${beardIn(head)} px of beard`)
+    assert.equal(beardIn(torso), 0, `${view}: beard left on the torso`)
+  }
+})
+
+test('of the torso only a piece like a beard goes with the head', () => {
+  const [HAIR, COAT, SHADE, PALE] = [0x3355aa, 0x557733, 0x4a6cc0, 0x8fb0ff]
+  type Patch = { columns: [number, number], rows: [number, number], rgb?: number, part?: string }
+  const movedBy = (...patches: Patch[]): number => {
+    const image = createImage(10, 14)
+    const owned: Owned = new Map([['head', new Set()], ['torso', new Set()], ['forearmL', new Set()]])
+    const draw = ({ columns: [left, right], rows: [top, bottom], rgb = HAIR, part = 'torso' }: Patch): void => {
+      for (let y = top; y < bottom; y++) {
+        for (let x = left; x < right; x++) {
+          setPixel(image, x, y, rgb)
+          owned.get(part)!.add(y * 10 + x)
+        }
+      }
+    }
+    draw({ columns: [3, 7], rows: [0, 4], part: 'head' })
+    draw({ columns: [0, 10], rows: [4, 12], rgb: COAT })
+    patches.forEach(draw)
+    const cut = { image, owned }
+    const isLine = (): boolean => false
+    return withHanging(cut, headColours([cut], isLine), isLine).get('head')!.size - 16
+  }
+  const beard: Patch = { columns: [3, 7], rows: [4, 7] }
+  assert.equal(movedBy(beard), 12)
+  assert.equal(movedBy(beard, { columns: [4, 6], rows: [7, 9], rgb: SHADE }), 16, 'with its highlight')
+  assert.equal(movedBy(beard, { columns: [4, 6], rows: [7, 9], rgb: PALE }), 12, 'not a much paler buckle')
+  assert.equal(movedBy({ columns: [0, 10], rows: [4, 6] }), 0, 'a collar wider than the head stays')
+  assert.equal(movedBy({ columns: [3, 7], rows: [4, 14] }), 0, 'a robe stays')
+  assert.equal(movedBy(beard, { columns: [0, 10], rows: [9, 11] }), 0, 'a tunic in the colour of the hood stays')
+  assert.equal(movedBy(beard, { columns: [0, 3], rows: [12, 14], part: 'forearmL' }, {
+    columns: [3, 6], rows: [12, 14], part: 'forearmL'
+  }), 0, 'skin stays')
+})
 
 test('an item leaves no crumb of its outline with the body', () => {
   for (const [name, { look }] of Object.entries(HELD)) {

@@ -1991,6 +1991,28 @@ runs the first step alone: images of one character in, one pixel per art pixel o
   white checkerboard is not a gap. A gap over 15% of the figure on a grey, white or black backdrop may be the art's
   own white, so it is kept and reported.
 
+### `backdrop.ts`
+
+- Image models draw a backdrop that fades and has a soft shadow on the floor. One tone with a reach that covers the
+  fade also covers clothes near its colour, and leaves the shadow on the figure. A plain backdrop whose border differs
+  from its main tone in some 16 px window is followed instead, from the border inwards, pixel to pixel. Only windows
+  joined to the main tone by small changes along the border count: a jump is a figure that the picture crops, which
+  would be cut from inside.
+- A step may be 4 levels from a reference that moves most of the way to each pixel passed (`PULL`): soft shadows are
+  followed, and an edge 12 levels high stops it even when blurred over 2 px. With steps of 5 or more a blurred edge of
+  a darker shade of the same hue is climbed.
+- A pixel must also have the backdrop's hue there, taken from the border windows in its row and column by nearness.
+  One hue for the whole picture has to allow for its drift from top to bottom, and then lets cream trousers through.
+- A gap the figure encloses is cleared when its colour is near the backdrop's on both sides of it in the same rows.
+  Over 25% of the figure it may be white clothes, so it is kept and reported. The limit is higher than for one tone
+  (15%) because the gap is compared with the backdrop beside it: legs drawn apart enclose 16%.
+- Following stops at the start of a soft edge, which leaves pale specks on hair and hands. One px of rim within 10
+  levels of the backdrop beside it is cleared too.
+- Unevenness is read at the border. A flat backdrop with a shadow or a glow that stays clear of the border is cut as a
+  plain one and keeps the shadow; a fade so strong that the border has two main tones is taken for a checkerboard.
+- The dark line of contact under the soles stays, as part of the shoes. A shadow in a picture with a transparent
+  background stays too: nothing tells it from the figure.
+
 ### `grid.ts`
 
 - The scale is the period at which colour changes line up over whole columns and rows, found as the frequency where

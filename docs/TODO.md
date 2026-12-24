@@ -28,11 +28,13 @@ reliably. In the roadmap's order:
    marked points, fits the rig and lists the hidden areas; two LPC characters move in every behaviour. Illustrations
    and art over 64 px are converted to a chosen height first, and missing views get guides to paint over;
    three-quarter views are [turned from the drawn ones](plans/2026-12-23-turned-views.md). Empty arms [swing
-   wider](plans/2026-12-24-imported-arm-swing.md) than the capture. Next: an image-model character. Legs that lengthen
-   in the stride would help only the 31 px sprite: on the LPC characters the feet already spread as far as in the hand
-   animation (24 and 25 px against 25). The [ML proposal](proposals/ml-augmentation.md) shapes its inputs (files plus
-   optional providers). The imported LPC characters give the same-art pairs (walk, slash, thrust, cast) for the next
-   review.
+   wider](plans/2026-12-24-imported-arm-swing.md) than the capture. Three image-model characters import and move;
+   their [fading backdrops](plans/2026-12-24-uneven-backdrops.md) are cut off. Next, from those three: muted colours
+   that merge in the 16-colour palette, loose hair pixels in a built back three-quarter view, a drawn pixel grid that
+   is not recognised, and floor shadows on flat backdrops. Legs that lengthen in the stride would help only the 31 px
+   sprite: on the LPC characters the feet already spread as far as in the hand animation (24 and 25 px against 25).
+   The [ML proposal](proposals/ml-augmentation.md) shapes its inputs (files plus optional providers). The imported LPC
+   characters give the same-art pairs (walk, slash, thrust, cast) for the next review.
 2. **Game feel:** a plan to write, gates first. A pose-to-pose layer with named phases (anticipation, strike,
    follow-through, hold, recover) for idles, attacks, jumps and reactions; a resting pose under every idle with
    cloth that answers the breath; holds and stepping on twos (as per-frame durations, not repeated frames) and the

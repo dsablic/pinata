@@ -1,9 +1,10 @@
 import { createImage } from '../image.ts'
 import type { Image } from '../image.ts'
+import { borderRuns, followedBackdrop, isUneven } from './backdrop.ts'
 import { distanceToSegment, hypotOf, medianOf, rgbAt } from './samples.ts'
 import type { Rgb } from './samples.ts'
 
-export type Background = 'transparent' | 'plain' | 'checkered' | 'none'
+export type Background = 'transparent' | 'plain' | 'uneven' | 'checkered' | 'none'
 export type Cut = { image: Image, background: Background, enclosed: number, kept: boolean }
 
 const OPAQUE = 128
@@ -66,12 +67,6 @@ function fill (candidate: Uint8Array, width: number, seeds: number[], taken: Uin
   return queue
 }
 
-function borderIndices (width: number, height: number): number[] {
-  const across = Array.from({ length: width }, (_, x) => [x, (height - 1) * width + x])
-  const down = Array.from({ length: height }, (_, y) => [y * width, y * width + width - 1])
-  return [...new Set([...across, ...down].flat())]
-}
-
 function cleared (image: Image, isClear: (index: number) => boolean): Image {
   const out = createImage(image.width, image.height)
   for (let i = 0; i < image.width * image.height; i++) {
@@ -95,6 +90,10 @@ export function cutBackground (image: Image): Cut {
     return { image: cleared(image, () => false), background: 'none', enclosed: 0, kept: false }
   }
   const [first, second = first] = tones
+  if (tones.length === 1 && isUneven(image, first.colour)) {
+    const { taken, enclosed, kept } = followedBackdrop(image, first.colour, LEAST_ENCLOSED_SHARE * total)
+    return { image: cleared(image, i => taken[i] === 1), background: 'uneven', enclosed, kept }
+  }
   const reach = Math.max(LEAST_REACH, NOISE_REACH * Math.max(first.spread, second.spread))
   const candidate = new Uint8Array(total)
   for (let y = 0; y < height; y++) {
@@ -104,7 +103,7 @@ export function cutBackground (image: Image): Cut {
     }
   }
   const taken = new Uint8Array(total)
-  fill(candidate, width, borderIndices(width, height), taken)
+  fill(candidate, width, borderRuns(image).flat(), taken)
   const seen = Uint8Array.from(taken)
   const isKey = tones.length === 1 && Math.max(...first.colour) - Math.min(...first.colour) >= LEAST_KEY_CHROMA
   const least = isKey ? 1 : LEAST_ENCLOSED_SHARE * total

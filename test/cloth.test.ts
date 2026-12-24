@@ -96,6 +96,8 @@ test('merging offsets particle and pin indices and keeps materials per particle'
   assert.equal(merged.material[merged.particles.materialIndex[0]].name, 'silk')
   assert.equal(merged.material[merged.particles.materialIndex[14]].name, 'wool')
   assert.equal(merged.particles.previous.length, 45)
+  const { hungFrom } = mergeSystems([b, a]).particles
+  assert.deepEqual([...hungFrom], [0, 0, 0, ...Array.from({ length: 12 }, (_, i) => 3 + i % 3)])
 })
 
 test('capeHemIndices lists the bottom row, which hangs lowest', () => {

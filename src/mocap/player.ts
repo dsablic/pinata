@@ -74,6 +74,7 @@ const SEARCH_EVERY = 5
 const SAME_FRAME = 3
 const STAY_BONUS = 0.15
 const BLEND_SECONDS = 0.2
+const IDLE_IN_SECONDS = 0.7
 const RATE_RANGE: [number, number] = [0.8, 1.25]
 const SYNC = 0.12
 const SLOWING_SPEED = 0.1
@@ -208,7 +209,7 @@ export function createPlayer (options: PlayerOptions, start: { position: Vec3, y
   const layer = idle === undefined ? undefined : idleLayerOf(idle, rate)
   const liven = layer === undefined || options.idleLayer === false
     ? undefined
-    : { layer, apply: livenOf(database.options, hierarchy, layer), phase: 0, weight: 0 }
+    : { layer, apply: livenOf(database.options, hierarchy, layer), from: 0, phase: 0, weight: 0 }
   const dt = 1 / fps
   const legs = legsOf(rig)
   const mostRise = options.jump?.height ?? jumpHeightOf(legLengthOf(rig, rest))
@@ -749,9 +750,13 @@ export function createPlayer (options: PlayerOptions, start: { position: Vec3, y
   const livenIdle = (own: NonNullable<typeof liven>, pose: Pose, transforms: Transforms): void => {
     if (performing?.take.kind === 'idle') {
       const last = performing.take.frames.length - 1
-      own.phase = ((performing.lap % own.layer.laps) + performing.t / last) / own.layer.laps
-      own.weight = 1
-    } else own.weight = Math.max(0, own.weight - 1 / (BLEND_SECONDS * fps))
+      const played = ((performing.lap % own.layer.laps) + performing.t / last) / own.layer.laps
+      own.phase = (own.from + played) % 1
+      own.weight = Math.min(1, own.weight + 1 / (IDLE_IN_SECONDS * fps))
+    } else {
+      own.weight = Math.max(0, own.weight - 1 / (BLEND_SECONDS * fps))
+      own.from = own.weight > 0 ? own.phase : 0
+    }
     if (own.weight > 0) own.apply(pose, transforms, own.phase, own.weight)
   }
 

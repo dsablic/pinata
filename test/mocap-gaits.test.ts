@@ -10,7 +10,11 @@ import { aimedDirections, legLength, retargetRotations } from '../src/mocap/reta
 import { rawSamples, retargetedSamples, seriesReport } from '../src/export/measure.ts'
 import { gapsOf, steadySamples, stepsOf, weightShift } from '../src/motion/measure.ts'
 import type { Sample } from '../src/motion/measure.ts'
-import { sub } from '../src/math/vec.ts'
+import { apply, IDENTITY } from '../src/math/matrix.ts'
+import type { Matrix } from '../src/math/matrix.ts'
+import { length, sub } from '../src/math/vec.ts'
+import type { Vec3 } from '../src/math/vec.ts'
+import type { MotionStyle } from '../src/mocap/style.ts'
 import { assertClose } from './helpers.ts'
 import { character, HUMANOIDS, loadClip, loadClips, retargetOptions } from './mocap-fixtures.ts'
 
@@ -124,6 +128,69 @@ test('an idle breathes and shifts its weight, feet planted; with the layer off i
   assert.ok(travel(still.spine) < 0.001, `still ${travel(still.spine)}`)
   assert.ok(alive.share >= 0.2, `weight share range ${alive.share}`)
   assert.ok(still.share < 0.05, `still weight share range ${still.share}`)
+})
+
+test('an idle rests: no hand waves, and an empty hand hangs below its elbow', () => {
+  for (const name of ['rogue', 'wizard']) {
+    const p = player(name)
+    p.perform('idle')
+    const poses = Array.from({ length: 200 }, () => p.step().pose).slice(40)
+    for (const side of ['L', 'R']) {
+      const hangs = poses.map(pose => sub(pose[`wrist${side}`], pose.chest))
+      for (const axis of [0, 1, 2]) {
+        const along = hangs.map(at => at[axis])
+        const moved = Math.max(...along) - Math.min(...along)
+        assert.ok(moved <= 0.05, `${name}: the ${side} hand moves ${moved} m along axis ${axis}`)
+      }
+      assert.ok(poses.every(pose => pose[`wrist${side}`][1] < pose[`elbow${side}`][1]), `${name}: ${side} hand raised`)
+    }
+  }
+})
+
+test('an idle sets in and starts again without a jump, and sinks into the knees with each breath', () => {
+  const p = player('rogue')
+  const { height } = character('rogue').mannequin
+  const pelvisOf = (): Vec3 => p.step().pose.pelvis
+  let before = Array.from({ length: 48 }, pelvisOf).at(-1)!
+  const follow = (steps: number): number[] => Array.from({ length: steps }, () => {
+    const now = pelvisOf()
+    const moved = length(sub(now, before))
+    assert.ok(moved <= 0.012 * height, `the pelvis moves ${moved} m in one frame`)
+    before = now
+    return now[1]
+  })
+  p.perform('idle')
+  const heights = follow(100).slice(40)
+  assert.ok(Math.max(...heights) - Math.min(...heights) >= 0.012 * height, 'the body sinks and rises')
+  p.command({ speed: 0.01, heading: EAST })
+  follow(2)
+  p.command({ speed: 0, heading: EAST })
+  p.perform('idle')
+  follow(20)
+})
+
+test('an idle rests in a frame with both feet down', () => {
+  const clips = loadClips().map(clip => {
+    if (clip.kind !== 'idle') return clip
+    const frames = clip.frames.map((frame, i) => i < 30 ? { ...frame, contact: [true, false] } : frame)
+    return { ...clip, frames } as typeof clip
+  })
+  const { performances } = buildDatabase(clips, retargetOptions('rogue'), 'punch')
+  const idle = performances.find(take => take.kind === 'idle')!
+  assert.deepEqual(idle.frames[0].contact, [true, true])
+  const { hipL, hipR, ankleL } = idle.frames[0].rotations
+  const ahead = (rotation: Matrix): number => -apply(rotation, [0, -1, 0])[2]
+  assert.ok(ahead(hipR) > 0.1 && ahead(hipL) < -0.1, 'one foot stands before the other')
+  assert.deepEqual(ankleL, IDENTITY)
+})
+
+test('an idle keeps the turn the style gives the hips', () => {
+  const pelvisOf = (style?: MotionStyle): Matrix => {
+    const { performances } = buildDatabase(loadClips(), { ...retargetOptions('rogue'), style }, 'punch')
+    return performances.find(take => take.kind === 'idle')!.frames[0].rotations.pelvis
+  }
+  const tip = (pelvis: Matrix): number => Math.asin(apply(pelvis, [0, 1, 0])[2]) * 180 / Math.PI
+  assertClose(tip(pelvisOf({ offset: { pelvis: [15, 0, 0] } })) - tip(pelvisOf()), 15, 1e-6)
 })
 
 test('a lap takes whole frames at the whole-lap speed, and a shift adds or removes whole frames', () => {

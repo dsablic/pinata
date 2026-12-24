@@ -14,6 +14,7 @@ export type SimMaterial = {
   bendCompliance: number
   damping: number
   drag: number
+  liftedWeight?: number
 }
 
 export type Render = { material: string, radius: number }
@@ -55,7 +56,9 @@ export type Scenario = {
   durationSeconds?: number
 }
 
-const MATERIAL_FIELDS = ['name', 'particleMass', 'stretchCompliance', 'bendCompliance', 'damping', 'drag'] as const
+const MATERIAL_FIELDS = [
+  'name', 'particleMass', 'stretchCompliance', 'bendCompliance', 'damping', 'drag', 'liftedWeight'
+] as const
 const SCENARIO_FIELDS = [
   'name', 'body', 'bodyExcludeParts', 'script', 'cape', 'chains', 'bind', 'wind', 'gravity', 'fps', 'substeps',
   'particleRadius', 'durationSeconds'
@@ -118,6 +121,8 @@ export function validateSimMaterials (input: unknown): Validated<SimMaterial[]> 
     }
     expect(isNonNegative(material.damping), `${path}.damping`, 'expected a number >= 0 in 1/s', errors)
     expect(isNonNegative(material.drag), `${path}.drag`, 'expected a number >= 0 in N per (m/s)', errors)
+    const { liftedWeight = 1 } = material
+    expect(isPositive(liftedWeight), `${path}.liftedWeight`, 'expected a multiple of gravity > 0', errors)
   })
   if (errors.length > 0) return { errors }
   return { value: input.map(m => copyKnownKeys<SimMaterial>(m as Record<string, unknown>, MATERIAL_FIELDS)), errors }

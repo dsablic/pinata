@@ -879,19 +879,29 @@ Plan: [page world](plans/2026-10-31-page-world.md).
   loop's end continues into its start in pose and velocity and the cloth is not kicked at the seam (a cut at the
   best-matching pair alone still gave seams of 3 to 7 usual steps in the cloth). The loop's last frame repeats its first
   so the wrap interpolates.
-- An idle performance carries a layer (`idle.ts`), the take alone holding the chest rigid and the weight still: the
-  chest and everything hanging from it rise by 1.2% of the body's height at the top of a breath (the shoulders and
-  arms half as much again), and the whole body above the knees moves across, over one foot and then the other, by
-  15% of the distance between the ankles either way; the feet stay held, and the legs reach them by IK. The layer's
+- An idle is a resting pose (`idle.ts`): the one frame of the captured idle whose higher hand hangs lowest, held. The
+  captured person waves a hand up to the face every two seconds, which read as picking the nose. Only the upper body
+  is the capture's. The pelvis and the legs stand as the art draws them, turned by the character's style, the left leg
+  8 degrees forward and the right 8 back; a foot already planted stays where it is. An attack composed from the idle
+  stands the same way, so a cast after an idle moves no foot. The reason for the drawn stance: a held captured stance
+  drew some feet 2 px off the ground, which ones depending on the frame, and with the legs together the far foot was
+  hidden from the side. Over the pose goes a layer. A breath sinks the whole body into the knees by 1.8% of its height
+  and lifts it again; the chest rises by another 1.5%, the head by 1.2% and the arms by 1.2%, each a little later than
+  the one before (0.06, 0.18 and 0.3 of a breath), so the drawing changes at several moments, not all at once. A
+  deeper sink bends the leg enough to redraw the knight's boot by 4 px each breath, and a breath of the chest alone,
+  at 3.5 s, left small characters still for two seconds. The body also moves across, over one foot and then the other,
+  by 18% of the distance between the ankles either way; the feet stay held, and the legs reach them by IK. The layer's
   periods are whole laps of the idle take, so a loop of it still closes: the weight shift takes the number of laps
-  nearest 7 s and the breaths divide it into periods nearest 3.5 s (the 2.1 s take: 6.3 s and 3.15 s). Cloth and
-  hair respond as to any motion. `idleLayer: false` in the player's options turns it off (the gates' still control).
-  The layer stops with the idle: cancelling an idle in mid-shift moves the body back in one frame. The weight shift's
-  amplitude is not what hid the dwarf's foot behind its cloak in the back-right view: at 15%, 10% and 5% the same foot
-  is hidden in every frame and with no shift it is seen, so any shift reorders the cloak and the foot there, and the
-  painter's hysteresis keeps the order. The amplitude is a share of the ankles' distance and fits any character; what
-  a back view must show is the foot over what hangs behind it, which is the skin's `layer` on the foot sprites (the
-  dwarf's `backSide`), as for the wizard's.
+  nearest 7 s and the breaths divide it into periods nearest 2.1 s (the 2.1 s take: 6.3 s and 2.1 s). The layer fades
+  in over 0.7 s, as the breath starts with the knees bent, and out over 0.2 s, and an idle begun during the fade goes
+  on from the same phase. The resting frame has both feet down if any does. What else hangs from the chest rises with
+  the head. Composed attacks take their upper body from the captured idle, not from the resting one. Cloth and hair
+  respond as to any motion. `idleLayer: false` in the player's options turns it off (the gates' still control). The
+  weight shift's amplitude is not what hid the dwarf's foot behind its cloak in the back-right view: at 15%, 10% and
+  5% the same foot is hidden in every frame and with no shift it is seen, so any shift reorders the cloak and the foot
+  there, and the painter's hysteresis keeps the order. The amplitude is a share of the ankles' distance and fits any
+  character; what a back view must show is the foot over what hangs behind it, which is the skin's `layer` on the foot
+  sprites (the dwarf's `backSide`), as for the wizard's.
 - Attacks: the database keeps the one attack take that suits the character (`buildDatabase(..., attack)`). A captured
   take with that `attack` is used; for `cast` and `thrust`, which the CMU library does not hold in a form the
   performance model plays (see below), one is composed from the idle (`attack.ts`): from the idle's own frames, the
@@ -2250,6 +2260,10 @@ runs the first step alone: images of one character in, one pixel per art pixel o
   at the shoulders in the built views.
 - The back view's body is filled in from the front view's, mirrored, where the cape hides it. Without it a swinging
   cape showed holes.
+- A body that dives into a blow leaves its cape behind, and for half a second the cape stood out flat. More drag or
+  heavier cloth brings it down and takes the sway out of the walk. `liftedWeight` makes only lifted cloth heavier:
+  gravity grows from once to five times as a particle rises from 58 to 44 degrees below the pin it hangs from
+  (`solver.ts`). In walks the cape hangs steeper than that. At six times the cloth stretched past the strain gate.
 - The cloth has an air drag of 0.002, not the 0.015 of the starter cloth. With 0.015 the walk held the cape back at a
   fixed angle and the hem moved half a pixel; with 0.002 it moves 4.5 px in the example knight's walk.
 - The corners are kept behind the torso, or the cloth starts inside the body.

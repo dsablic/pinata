@@ -230,3 +230,14 @@ test('a particle resting on a part that the pose moves is pushed with it', () =>
   }
   assertClose(system.particles.position[0], 0.3 + 0.5 + env.particleRadius, 1e-3)
 })
+
+test('a lifted weight brings a chain thrown level down sooner and leaves a hanging one alone', () => {
+  const tipAfter = (seconds: number, direction: [number, number, number], liftedWeight?: number): number[] => {
+    const system = chain(6, direction, { ...rope, liftedWeight })
+    run(system, {}, seconds)
+    return [...system.particles.position.slice(-3)]
+  }
+  const [light, heavy] = [undefined, 6].map(weight => tipAfter(0.15, [1, 0, 0], weight)[1])
+  assert.ok(heavy < light - 0.1, `the tip is at ${heavy} m, ${light} m without the weight`)
+  assert.deepEqual(tipAfter(0.5, [0.2, -1, 0], 6), tipAfter(0.5, [0.2, -1, 0]))
+})

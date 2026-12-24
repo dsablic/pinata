@@ -190,6 +190,7 @@ test('recordFrame records penetration for free particles and zero for pinned one
     previous: new Float64Array(6),
     inverseMass: Float64Array.from([0, 1]),
     materialIndex: new Uint32Array(2),
+    hungFrom: new Uint32Array(2),
     count: 2
   }
   const system = { particles, constraints: [], pins: [], material: [] }
@@ -207,6 +208,7 @@ test('recordFrame records constraint midpoint depth between free particles only'
     previous: new Float64Array(9),
     inverseMass: Float64Array.from([1, 1, 0]),
     materialIndex: new Uint32Array(3),
+    hungFrom: new Uint32Array(3),
     count: 3
   }
   const constraints = [

@@ -1296,6 +1296,20 @@ test('an imported cape swings in the walk and hangs behind the torso', () => {
   assert.ok(joints.capeTop[2] < joints.chest[2] - torso.radiusA)
 })
 
+test('an imported cape does not stand out flat when the body dives into a blow', () => {
+  inFolder(marksOf(CAPED), CAPED, dir => {
+    importedInto(dir, 'points.json', 'caped')
+    const path = join(dir, 'caped', 'character.json')
+    writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), attack: 'swing' }))
+    const { frames } = takeOf(subjectFor(join(dir, 'caped')), 'attack')
+    const flattest = Math.min(...frames.map(({ joints }) => {
+      const [x, y, z] = sub(joints.capeHem, joints.capeTop)
+      return Math.atan2(-y, Math.hypot(x, z)) * 180 / Math.PI
+    }))
+    assert.ok(flattest >= 30, `the cape hangs ${flattest} degrees below the horizontal`)
+  })
+})
+
 test('a built three-quarter view shows the cape on the side it hangs', () => {
   const { views } = CAPE_IMPORT.look.skin.skin
   for (const [view, flat] of [['frontSide', 'front'], ['backSide', 'back']] as const) {

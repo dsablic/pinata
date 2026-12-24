@@ -123,8 +123,9 @@ test('rejects a bad gravity vector', () => {
 
 test('accepts valid materials and rejects bad values and duplicates', () => {
   assert.deepEqual(validateSimMaterials([material('silk'), material('wool')]).errors, [])
-  const bad = [{ ...material('silk'), damping: -1 }, { ...material('silk'), particleMass: 0 }]
-  assert.deepEqual(validateSimMaterials(bad).errors.map(e => e.path), ['[0].damping', '[1].name', '[1].particleMass'])
+  const bad = [{ ...material('silk'), damping: -1 }, { ...material('silk'), particleMass: 0, liftedWeight: 0 }]
+  const paths = ['[0].damping', '[1].name', '[1].particleMass', '[1].liftedWeight']
+  assert.deepEqual(validateSimMaterials(bad).errors.map(e => e.path), paths)
   assert.deepEqual(validateSimMaterials({}).errors.map(e => e.path), [''])
 })
 

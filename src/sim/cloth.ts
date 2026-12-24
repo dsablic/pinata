@@ -8,13 +8,16 @@ export type Particles = {
   previous: Float64Array
   inverseMass: Float64Array
   materialIndex: Uint32Array
+  hungFrom: Uint32Array
   count: number
 }
 export type DistanceConstraint = { a: number, b: number, rest: number, compliance: number }
 export type Pin = { particle: number, joint: string, offset: Vec3 }
 export type System = { particles: Particles, constraints: DistanceConstraint[], pins: Pin[], material: SimMaterial[] }
 
-function createParticles (points: Vec3[], material: SimMaterial, pinned: Set<number>): Particles {
+function createParticles (
+  points: Vec3[], material: SimMaterial, pinned: Set<number>, hungFrom: (i: number) => number
+): Particles {
   const count = points.length
   const position = new Float64Array(3 * count)
   const inverseMass = new Float64Array(count)
@@ -22,7 +25,9 @@ function createParticles (points: Vec3[], material: SimMaterial, pinned: Set<num
     position.set(p, 3 * i)
     inverseMass[i] = pinned.has(i) ? 0 : 1 / material.particleMass
   })
-  return { position, previous: position.slice(), inverseMass, materialIndex: new Uint32Array(count), count }
+  const materialIndex = new Uint32Array(count)
+  const pins = Uint32Array.from(points, (_, i) => hungFrom(i))
+  return { position, previous: position.slice(), inverseMass, materialIndex, hungFrom: pins, count }
 }
 
 function constrain (
@@ -72,7 +77,8 @@ export function buildCape (cape: Cape, m: Mannequin, material: SimMaterial): Sys
     pins.push({ particle: index(i, 0), joint: cape.anchorLeft, offset: sub(points[index(i, 0)], left) })
   }
   const pinned = new Set(pins.map(pin => pin.particle))
-  return { particles: createParticles(points, material, pinned), constraints, pins, material: [material] }
+  const particles = createParticles(points, material, pinned, i => i % columns)
+  return { particles, constraints, pins, material: [material] }
 }
 
 export function buildChain (chain: Chain, m: Mannequin, material: SimMaterial): System {
@@ -91,7 +97,8 @@ export function buildChain (chain: Chain, m: Mannequin, material: SimMaterial): 
     { particle: 0, joint: chain.anchor, offset: [0, 0, 0] },
     { particle: 1, joint: chain.anchor, offset: step }
   ]
-  return { particles: createParticles(points, material, new Set([0, 1])), constraints, pins, material: [material] }
+  const particles = createParticles(points, material, new Set([0, 1]), () => 0)
+  return { particles, constraints, pins, material: [material] }
 }
 
 export function mergeSystems (systems: System[]): System {
@@ -101,6 +108,7 @@ export function mergeSystems (systems: System[]): System {
     previous: new Float64Array(3 * count),
     inverseMass: new Float64Array(count),
     materialIndex: new Uint32Array(count),
+    hungFrom: new Uint32Array(count),
     count
   }
   const merged: System = { particles, constraints: [], pins: [], material: [] }
@@ -112,6 +120,7 @@ export function mergeSystems (systems: System[]): System {
     particles.inverseMass.set(source.inverseMass, first)
     const materialOffset = merged.material.length
     for (let i = 0; i < source.count; i++) particles.materialIndex[first + i] = source.materialIndex[i] + materialOffset
+    source.hungFrom.forEach((pin, i) => { particles.hungFrom[first + i] = first + pin })
     for (const c of system.constraints) merged.constraints.push({ ...c, a: c.a + first, b: c.b + first })
     for (const pin of system.pins) merged.pins.push({ ...pin, particle: pin.particle + first })
     merged.material.push(...system.material)

@@ -84,9 +84,11 @@ images and marks the joints in pixels of each image:
   `ankle`, `toe`, `shoulder`, `elbow`, `wrist`, `hand`. `L` is the character's own left: on the right of the picture
   from the front, on the left from the back, and the far side in a side view.
 - The four middle joints are needed in every view, and every joint in at least one. A joint left out of a view is
-  placed there from the other views, so mark every joint you can see.
+  placed there from the other views, so mark every joint you can see. There is no part for the hand: the forearm's
+  sprite runs from the elbow past the wrist and takes the hand with it. A hand cut into the thigh or the hip is mended
+  by moving the wrist onto it, or by a wider `forearmL` or `forearmR` in `widths`.
 - A view may give `widths` (part name to pixels) when a part is much thicker than its neighbours and the cut gives it
-  too little.
+  too little. It sets the thickness of the fitted body too, which `check` measures and the guides draw.
 - Pixel art of up to 64 art pixels is kept as it is; it may be enlarged, blurred or on a plain background. Anything else
   (an illustration, a render, taller pixel art) is converted to pixel art 48 px tall with up to 16 colours and an
   outline. `"height"` beside `"name"` in the points file sets another height, 16 to 64.
@@ -502,6 +504,7 @@ An array of physics materials for cloth and chains. At least one entry. Names mu
 | `bendCompliance` | number >= 0 | m/N; smaller resists folding. |
 | `damping` | number >= 0 | 1/s; larger settles faster. |
 | `drag` | number >= 0 | N per (m/s); air resistance, how strongly wind pushes. |
+| `liftedWeight` | number > 0, optional | A multiple of gravity on cloth thrown up towards the horizontal, so a cape falls back fast after a blow; hanging cloth is unchanged. Default 1; 5 suits a long cape. |
 
 Proven starting points:
 
@@ -935,10 +938,11 @@ and plume under `head`, so they turn with the spine and neck; a joint named nowh
 `style.amplitude` scales a joint's captured movement (1.3 on hips and 1.8 on shoulders livens a stiff walk; below 1
 stiffens); `swing` does the same in walks, runs and turns only, on top of `amplitude` (1.8 and 2.5 make 4.5); `steady`
 holds a joint near its rest turn (0 free, 1 fixed) in everything but attacks; `offset` (fixed degrees `[x, y, z]` per
-joint), `variation`, `rate` and `stride` (0.5 to 2) are the other fields. A wrong joint name is reported with the file
-and path. In a `swing` attack the arm that holds the weapon is never damped, and the weapon turns to point out of the
-fist, whatever angle it is carried at. If its carried joints lie to one side of the haft, as an axe's blade joints do,
-that side leads the swing, so carry the blade's joints too.
+joint, about the body's axes: x tips the joint's top forward, y turns it to the character's left, z leans it to the
+character's right), `variation`, `rate` and `stride` (0.5 to 2) are the other fields. A wrong joint name is reported
+with the file and path. In a `swing` attack the arm that holds the weapon is never damped, and the weapon turns to
+point out of the fist, whatever angle it is carried at. If its carried joints lie to one side of the haft, as an axe's
+blade joints do, that side leads the swing, so carry the blade's joints too.
 
 ### Cape and cloth in a skinned character
 

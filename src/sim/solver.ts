@@ -9,6 +9,9 @@ import type { RootState } from '../motion/script.ts'
 import { bodyCollider, partsCollider, posedParts, toWorld } from './body.ts'
 import type { System } from './cloth.ts'
 
+const HANGING_SINE = 0.85
+const LIFTED_SINE = 0.7
+
 export type Environment = { gravity: Vec3, wind?: Wind, particleRadius: number }
 
 export type StepOptions = {
@@ -29,6 +32,16 @@ export function windAt (wind: Wind | undefined, t: number): Vec3 {
   const d = normalize(wind.direction)
   const s = wind.speed * gust
   return [d[0] * s, d[1] * s, d[2] * s]
+}
+
+function weightOf ({ particles: { position, hungFrom, materialIndex }, material }: System, i: number): number {
+  const { liftedWeight } = material[materialIndex[i]]
+  if (liftedWeight === undefined) return 1
+  const [o, pin] = [3 * i, 3 * hungFrom[i]]
+  const below = position[pin + 1] - position[o + 1]
+  const away = Math.hypot(position[o] - position[pin], below, position[o + 2] - position[pin + 2])
+  const lifted = away === 0 ? 0 : (HANGING_SINE - below / away) / (HANGING_SINE - LIFTED_SINE)
+  return 1 + (liftedWeight - 1) * Math.min(1, Math.max(0, lifted))
 }
 
 export function step (system: System, options: StepOptions): void {
@@ -55,15 +68,16 @@ export function step (system: System, options: StepOptions): void {
     const keep = Math.max(0, 1 - material.damping * dt)
     const o = 3 * i
     const k = material.drag * w
+    const weight = weightOf(system, i)
     const bx = root.velocity[0] + root.angularVelocity * (position[o + 2] - root.position[2])
     const bz = root.velocity[2] - root.angularVelocity * (position[o] - root.position[0])
     const by = root.velocity[1]
     let vx = (position[o] - previous[o]) / dt
     let vy = (position[o + 1] - previous[o + 1]) / dt
     let vz = (position[o + 2] - previous[o + 2]) / dt
-    vx = (vx + gx * dt + k * dt * wind[0]) / (1 + k * dt)
-    vy = (vy + gy * dt + k * dt * wind[1]) / (1 + k * dt)
-    vz = (vz + gz * dt + k * dt * wind[2]) / (1 + k * dt)
+    vx = (vx + weight * gx * dt + k * dt * wind[0]) / (1 + k * dt)
+    vy = (vy + weight * gy * dt + k * dt * wind[1]) / (1 + k * dt)
+    vz = (vz + weight * gz * dt + k * dt * wind[2]) / (1 + k * dt)
     previous[o] = position[o]
     previous[o + 1] = position[o + 1]
     previous[o + 2] = position[o + 2]

@@ -35,6 +35,7 @@ const HEM_REACH = 2
 const RADIUS = 0.03
 const CLEARANCE = 0.04
 const DRAG = 0.002
+const LIFTED_WEIGHT = 5
 const THIN = { shape: 'capsule', radiusA: 0, radiusB: 0, material: '' } as const
 const HANDS = ['L', 'R'].map((side): Part => ({ ...THIN, name: `hand${side}`, a: `wrist${side}`, b: `hand${side}` }))
 const GRID = { columns: 5, rows: 7 }
@@ -152,7 +153,7 @@ export function capeFiles (files: StarterFiles, joints: Record<string, Vec3>): S
   const materials = files['materials.json'] as object[]
   return {
     ...files,
-    'materials.json': materials.map(material => ({ ...material, drag: DRAG })),
+    'materials.json': materials.map(material => ({ ...material, drag: DRAG, liftedWeight: LIFTED_WEIGHT })),
     'motion.json': { ...files['motion.json'] as object, ...capeMotion(joints) }
   }
 }

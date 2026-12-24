@@ -9,6 +9,7 @@ import { GAITS, PERFORMANCE_KINDS } from './clip.ts'
 import { closedCycle, cycleOf, mirroredTake, mirrorOf, symmetricCycle } from './cycle.ts'
 import { loopedFrames } from './performance.ts'
 import { applyStyle } from './style.ts'
+import { restingIdle, standing } from './idle.ts'
 import { composedAttack } from './attack.ts'
 import { swingingArm, swungGrip, withFreeArm } from './grip.ts'
 import { phasedPunch } from './phases.ts'
@@ -262,10 +263,11 @@ function performancesOf (clips: Clip[], options: RetargetOptions, attack: Attack
     const take = performanceOf(clip, options)
     return take.attack === 'punch' ? phasedPunch(take, options) : take
   })
+  const upright = (take: PerformanceTake): PerformanceTake => take.kind === 'idle' ? standing(take, options) : take
   const others = takes.filter(take => take.kind !== 'attack')
-  const own = takes.find(take => take.attack === attack) ?? composedAttack(others, options, attack)
-  if (own === undefined) return others
-  return [...others, own]
+  const own = takes.find(take => take.attack === attack) ?? composedAttack(others.map(upright), options, attack)
+  const rested = others.map(take => take.kind === 'idle' ? restingIdle(take, options) : take)
+  return own === undefined ? rested : [...rested, own]
 }
 
 export function gaitSpeeds (clips: Clip[], options: RetargetOptions): GaitSpeeds {

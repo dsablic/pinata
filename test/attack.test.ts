@@ -4,6 +4,8 @@ import { attackOf } from '../src/formats/attack.ts'
 import { armsOf } from '../src/formats/rig.ts'
 import { buildDatabase } from '../src/mocap/database.ts'
 import { fastestJab } from '../src/mocap/phases.ts'
+import { standing } from '../src/mocap/idle.ts'
+import { loopedFrames } from '../src/mocap/performance.ts'
 import { createPlayer } from '../src/mocap/player.ts'
 import { add, dot, length, normalize, sub } from '../src/math/vec.ts'
 import type { Vec3 } from '../src/math/vec.ts'
@@ -95,11 +97,27 @@ test('a composed cast draws the hands back, thrusts them forward past the should
   assert.ok(most > 0.6 * reach, `both hands reach forward, ${most} against an arm of ${reach}`)
   assert.ok(forward[forward.length - 1] < 0.5 * most, 'and come back')
   const take = database.performances.find(own => own.kind === 'attack')!
-  const idle = database.performances.find(own => own.kind === 'idle')!
+  const idle = loopedFrames(retargetRotations(loadClips().find(clip => clip.kind === 'idle')!, options))
   const end = take.frames.length - 1
-  const base = idle.frames[end % (idle.frames.length - 1)]
+  const base = standing({ ...take, frames: idle }, options).frames[end % (idle.length - 1)]
   for (const [joint, rotation] of Object.entries(take.frames[end].rotations)) {
     rotation.flat().forEach((v, i) => assertClose(v, base.rotations[joint].flat()[i], 1e-9))
+  }
+})
+
+test('a cast after an idle moves no foot', () => {
+  for (const name of ['wizard', 'rogue']) {
+    const database = buildDatabase(loadClips(), retargetOptions(name), 'cast')
+    const player = createPlayer({ database, fps: 24, ground: () => 0 }, { position: [0, 0, 0], yaw: EAST })
+    player.perform('idle')
+    for (let i = 0; i < 24; i++) player.step()
+    player.cancelPerformance()
+    const feet = (pose: Record<string, Vec3>): Vec3[] => [pose.ankleL, pose.ankleR]
+    const before = feet(player.step().pose)
+    player.perform('attack')
+    let most = 0
+    while (player.performing()) most = Math.max(most, farthest(feet(player.step().pose), before))
+    assert.ok(most <= 0.02, `${name}: a foot moves ${most}`)
   }
 })
 

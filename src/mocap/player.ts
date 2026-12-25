@@ -109,7 +109,11 @@ const DIP_RISE_PER_SPEED = 0.008
 const DIP_LASTS = 6
 export const LANDING_RECOVERY_SECONDS = 1
 const CROUCH_SECONDS = 0.18
-const CROUCH_MOST_SECONDS = 0.4
+const CROUCH_MOST_SECONDS = 0.5
+const CROUCH_LEG_SHARE = 0.16
+const CROUCH_RISEN_SHARE = 1 / 1.05
+const UNCROUCH_SECONDS = 0.12
+const TAKE_LANDING_WEIGHT = 2.6
 const LAUNCH_EASE_SECONDS = 0.2
 const SURFACE_TOLERANCE = 0.02
 const INSIDE_TOLERANCE = 0.05
@@ -240,6 +244,8 @@ export function createPlayer (options: PlayerOptions, start: { position: Vec3, y
   const startGround = start.height ?? ground(body.position[0], body.position[2])
   let base = startGround
   let settle = 0
+  let crouchDepth = 0
+  let givenBack = 0
   let landing: { depth: number, rise: number, elapsed: number } | undefined
   let airborne = 0
   let fallSpeed: number | undefined
@@ -662,7 +668,7 @@ export function createPlayer (options: PlayerOptions, start: { position: Vec3, y
     const ease = wanted < settle ? LOWER_SECONDS : BASE_SECONDS
     settle += (wanted - settle) * (1 - Math.exp(-dt / ease))
     if (!Number.isFinite(settle)) settle = 0
-    return Math.min(ceiling, Math.max(floor, settle - landingDip()))
+    return Math.min(ceiling, Math.max(floor, settle - landingDip() - crouchDip()))
   }
 
   const supportUnderBody = (): number => ground(root.position[0], root.position[2])
@@ -700,7 +706,7 @@ export function createPlayer (options: PlayerOptions, start: { position: Vec3, y
     for (const foot of feet) foot.reference = base
     if (base > support) return
     const landed = taking !== undefined && jump !== undefined
-    landing = landed ? undefined : landingFrom(fallSpeed)
+    landing = landingFrom(landed ? TAKE_LANDING_WEIGHT * fallSpeed : fallSpeed)
     fallSpeed = undefined
     settle = 0
     if (jump === undefined) return
@@ -772,7 +778,11 @@ export function createPlayer (options: PlayerOptions, start: { position: Vec3, y
 
   const cancelJump = (): void => {
     if (jump?.flight !== undefined) return
-    if (jump !== undefined && taking !== undefined) resume()
+    if (jump !== undefined && taking !== undefined) {
+      givenBack += crouchDepth
+      crouchDepth = 0
+      resume()
+    }
     jump = undefined
   }
 
@@ -821,7 +831,10 @@ export function createPlayer (options: PlayerOptions, start: { position: Vec3, y
     if (current.t < current.take.launch) return
     launch(started)
     if (started.flight === undefined) resume()
-    else current.phase = 'flight'
+    else {
+      current.phase = 'flight'
+      crouchDepth = 0
+    }
   }
 
   const advanceTake = (): void => {
@@ -862,6 +875,15 @@ export function createPlayer (options: PlayerOptions, start: { position: Vec3, y
     rise: DIP_RISE_SECONDS + DIP_RISE_PER_SPEED * speed,
     elapsed: 0
   })
+
+  const crouchDip = (): number => {
+    givenBack *= Math.exp(-dt / UNCROUCH_SECONDS)
+    if (taking?.phase !== 'crouch') return givenBack
+    const { take, t } = taking
+    const crouched = clamp((t - take.start) / (take.launch - take.start) / CROUCH_RISEN_SHARE, 0, 1)
+    crouchDepth = CROUCH_LEG_SHARE * Math.min(...reach) * Math.sin(Math.PI * crouched) ** 2
+    return crouchDepth + givenBack
+  }
 
   const landingDip = (): number => {
     if (landing === undefined) return 0
@@ -936,7 +958,6 @@ export function createPlayer (options: PlayerOptions, start: { position: Vec3, y
       startBlend()
       const take = takeFor(target, arc)
       taking = { take, t: take.start, phase: 'crouch' }
-      landing = undefined
       return true
     },
     push: impulse => {

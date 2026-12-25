@@ -88,7 +88,7 @@ test('a jump crouches first: the pelvis sinks with the feet down and the body st
   assert.ok(player.falling(), 'it launched')
   assert.ok(crouch.length > 0.3 * FPS, `a take's own crouch takes longer than a dip: ${crouch.length} frames`)
   assert.ok(crouch.slice(0, -1).every(f => f.root.velocity[0] === 0), 'the body is still while it crouches')
-  assert.ok(stood - Math.min(...crouch.map(f => f.pose[pelvis][1])) > 0.1, 'the pelvis sank')
+  assert.ok(stood - Math.min(...crouch.map(f => f.pose[pelvis][1])) > 0.2, 'the pelvis sank')
 })
 
 test('the body lands standing still: no horizontal speed is carried out of the landing', () => {
@@ -98,6 +98,59 @@ test('the body lands standing still: no horizontal speed is carried out of the l
   let frame = player.step()
   while (player.falling()) frame = player.step()
   assert.deepEqual(frame.root.velocity, [0, 0, 0])
+})
+
+test('the knees give at the landing of a jump take', () => {
+  const { player, frames } = standing(0.3, EDGE - runUp(0.3))
+  const pelvis = database.options.rig.pelvis
+  player.jump({ x: EDGE + LAND_IN, height: 0.3 })
+  while (!player.falling()) player.step()
+  while (player.falling()) player.step()
+  const after = Array.from({ length: FPS / 2 }, () => player.step().pose[pelvis][1])
+  const sunk = frames.at(-1)!.pose[pelvis][1] + 0.3 - Math.min(...after)
+  assert.ok(sunk > 0.14, `the pelvis sinks ${sunk}`)
+})
+
+const LEDGE = { x: EDGE + LAND_IN, height: 0.3 }
+
+function mostAMove (before: (player: Player) => void, act: (player: Player) => void, fps = FPS): number {
+  const options = retargetOptions('wizard')
+  const player = createPlayer(
+    { database: buildDatabase(loadClips(), options), fps, ground: x => x >= EDGE ? LEDGE.height : 0 },
+    { position: [EDGE - runUp(LEDGE.height), 0, 0], yaw: EAST }
+  )
+  for (let i = 0; i < fps; i++) player.step()
+  before(player)
+  const height = (): number => player.step().pose[options.rig.pelvis][1]
+  const heights = [height()]
+  act(player)
+  for (let i = 0; i < fps / 4; i++) heights.push(height())
+  return Math.max(...heights.slice(1).map((y, i) => Math.abs(y - heights[i])))
+}
+
+test('a jump cancelled deep in the crouch rises without a snap, also into another jump', () => {
+  const deep = (fps: number) => (player: Player): void => {
+    player.jump(LEDGE)
+    for (let i = 0; i < fps / 5; i++) player.step()
+  }
+  const cancelled = mostAMove(deep(FPS), player => player.cancelJump())
+  assert.ok(cancelled < 0.09, `the pelvis moves ${cancelled} in a frame`)
+  const again = mostAMove(deep(60), player => {
+    player.cancelJump()
+    assert.ok(player.jump(LEDGE))
+  }, 60)
+  assert.ok(again < 0.05, `the pelvis moves ${again} in a frame into the second jump`)
+})
+
+test('a jump begun in the dip of a landing goes on from the bent knees', () => {
+  const landed = (player: Player): void => {
+    player.jump(LEDGE)
+    while (!player.falling()) player.step()
+    while (player.falling()) player.step()
+    for (let i = 0; i < 3; i++) player.step()
+  }
+  const most = mostAMove(landed, player => assert.ok(player.jump({ ...LEDGE, x: LEDGE.x + 0.4 })))
+  assert.ok(most < 0.07, `the pelvis moves ${most} in a frame`)
 })
 
 test('a jump is refused while falling or already jumping', () => {

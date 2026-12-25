@@ -817,6 +817,12 @@ Plan: [page world](plans/2026-10-31-page-world.md).
   of the feet the clip holds take it. The feet keep the clip's contact through it: holding every foot for the dip
   made a character walking on from a walk-off landing slide its planted feet by 1.3 to 2.8 px a frame.
   `LANDING_RECOVERY_SECONDS` (1 s) is the time after which a landing is taken as recovered, for the game panel.
+- A jump take's crouch and landing are deepened, as the capture's own bend of the knees is too small to read at sprite
+  size. The crouch sinks a further 16% of the shorter leg, in and out along a squared sine that is up again just
+  before lift-off, so the arc starts from the same height. The landing adds the dip above for 2.6 times the landing
+  speed. A crouch that is cancelled gives the added depth back over 0.12 s: dropped at once, it moved the wizard's
+  pelvis 12 cm in a frame. A second jump right after a landing or a cancelled crouch keeps what is left of the earlier
+  dip while it fades, for the same reason. The owner picked this jump over the shallower one in 3 of 4 blind pairs.
 - While falling no foot takes contact from the clip: a foot held on the frame a fall starts stayed planted in mid air.
   The feet reach down instead, easing over 0.15 s to 93% of the leg's reach under each hip, and each foot's last
   placement follows, so the landing starts from where the feet are drawn. A foot reaching down is kept above the
@@ -850,7 +856,7 @@ Plan: [page world](plans/2026-10-31-page-world.md).
   difference of run (the distance to the target's x) and of apex (the arc's apex over the body's base, rise plus
   clearance) from the take's, each over the shortest leg. The take plays from its start (3 frames before the crouch's
   final
-  descent), the crouch (start to lift-off) warped onto at most 0.4 s, faster than capture speed when it is longer (the
+  descent), the crouch (start to lift-off) warped onto at most 0.5 s, faster than capture speed when it is longer (the
   captures' 0.6 to 0.9 s wind-up is far longer than the anticipation of a game's jump), and the landing at its own
   speed; both are scaled by the style's `rate` like walking. The body stands still (the wanted velocity is zero)
   through the crouch and the landing. The crouch phase ends the take's own way,
@@ -935,11 +941,11 @@ Plan: [page world](plans/2026-10-31-page-world.md).
   held feet twists the legs. The swing keeps its feet free: holding them takes away the captured step into the blow.
 - One arm swings: the right one if it holds something, else the left, with the take mirrored, as the captured chop is
   led by the right hand. What the other hand holds keeps its angle.
-- A jump takes about 1.1 s from command to the end of its landing (the crouch at most 0.4 s, against the dip's
+- A jump takes about 1.1 s from command to the end of its landing (the crouch at most 0.5 s, against the dip's
   0.18 s), so a character plans fewer jumps in a given time than with the dip.
 - Known limits: a fall that starts during a take's crouch, or a flight that overruns `arc.seconds`, loses the
-  procedural reach-down and dip; the landing is the take's small-jump landing whatever the height, so a super jump
-  lands as softly as a hop.
+  procedural reach-down and dip; the landing plays the take's small-jump landing whatever the height, and only the
+  added dip grows with the drop, to at most 24% of the leg.
 
 ## The world (`src/world/`)
 

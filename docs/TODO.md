@@ -40,11 +40,11 @@ reliably. In the roadmap's order:
    ground](plans/2026-12-24-imported-feet.md), and `check` passes on six of eight characters. The [ML
    proposal](proposals/ml-augmentation.md) shapes its inputs (files plus optional providers). The imported LPC
    characters give the same-art pairs (walk, slash, thrust, cast) for the next review.
-2. **[Game feel](plans/2026-12-24-game-feel.md), the third page:** the owner judges the punch, the swing's feet, the
-   resting idle, the cape after a blow, a deeper jump, stepping on twos and the same-art pairs. The jump and the
-   twos are prototypes and are built only if picked; what loses goes back. Left after that: holds as per-frame
-   durations and the feel filter as export settings, and reactions to a blow. Gates on timing did not predict what
-   the owner sees, so a change of timing is shown before it is built.
+2. **[Game feel](plans/2026-12-24-game-feel.md), the attacks:** the punch, the resting idle and the deeper jump are
+   picked by the owner and built. Against hand animation of the same drawing the walk and the cast are picked in 3
+   of 5 pairs, the slashes and the thrust in none of 3. What the hand-made attacks do better is asked of the owner
+   before the next batch, as gates on timing did not predict the picks. Stepping on twos is not built. Left:
+   reactions to a blow.
 3. **[Animation benchmark](plans/2026-11-05-animation-benchmark.md), batch B:** the scorecard's computed numbers on
    both sides; a single-model judge would be a new gate fixed before its run. Runs beside 1 and 2.
 4. **Views:** import batches B and C, with view providers tried against the agent. The direction gates were missed

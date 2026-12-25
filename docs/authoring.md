@@ -939,7 +939,8 @@ and plume under `head`, so they turn with the spine and neck; a joint named nowh
 stiffens); `swing` does the same in walks, runs and turns only, on top of `amplitude` (1.8 and 2.5 make 4.5); `steady`
 holds a joint near its rest turn (0 free, 1 fixed) in everything but attacks; `offset` (fixed degrees `[x, y, z]` per
 joint, about the body's axes: x tips the joint's top forward, y turns it to the character's left, z leans it to the
-character's right), `variation`, `rate` and `stride` (0.5 to 2) are the other fields. A wrong joint name is reported
+character's right), `variation`, `rate` and `stride` (0.5 to 2) are the other fields. `"straightLegs": true` makes the
+idle stand with straight legs and level hips; an import with narrow legs has it. A wrong joint name is reported
 with the file and path. In a `swing` attack the arm that holds the weapon is never damped, and the weapon turns to
 point out of the fist, whatever angle it is carried at. If its carried joints lie to one side of the haft, as an axe's
 blade joints do, that side leads the swing, so carry the blade's joints too.

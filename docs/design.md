@@ -908,6 +908,12 @@ Plan: [page world](plans/2026-10-31-page-world.md).
   there, and the painter's hysteresis keeps the order. The amplitude is a share of the ankles' distance and fits any
   character; what a back view must show is the foot over what hangs behind it, which is the skin's `layer` on the foot
   sprites (the dwarf's `backSide`), as for the wizard's.
+- `style.straightLegs` is a calmer idle: the feet 2.5 degrees apart instead of 8, no sink into the knees, and half
+  the shift across. A drawn limb turns in steps of 11.25 degrees, so the few degrees a sinking hip bends the knee
+  showed on narrow legs as a kink that came and went, and the owner saw the legs as twisted. The chest, head and arms
+  still breathe. A step of 2 degrees hid the far foot of the imported dwarf from the side, and one of 3 turned the
+  knight's thigh. It is a field of the style, not a rule of the engine, because the example characters have the same
+  proportions and their idle is approved as it is.
 - Attacks: the database keeps the one attack take that suits the character (`buildDatabase(..., attack)`). A captured
   take with that `attack` is used; for `cast` and `thrust`, which the CMU library does not hold in a form the
   performance model plays (see below), one is composed from the idle (`attack.ts`): from the idle's own frames, the
@@ -2190,6 +2196,10 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 
 - A missing three-quarter view with both its neighbours drawn is turned from them; with one neighbour it stays a copy
   with a banded guide. A copy of the side view reads as a side view, and the bands lose the face the art has.
+- The legs keep their drawn width, so joints turned by 45 degrees alone, 70% as far apart, laid one leg over the
+  other and the knight stood as if tied. The hips, knees and ankles are moved apart to the width of a leg and one
+  pixel, but never further than the flat drawing has them. The whole flat distance made the LPC characters, whose
+  legs have room, splay and show the hidden tops of their thighs.
 - The torso is an elliptical cylinder, row by row: as broad as the row of the front or back view and as deep as that
   of the side view. Each column of the turned row takes its pixel from the view that shows that part of the surface,
   with the seam 80 degrees round. The side view starts where its colours, over all rows, are nearest to the front or
@@ -2348,6 +2358,8 @@ runs the first step alone: images of one character in, one pixel per art pixel o
   their outermost pixels in each row. Fills take the nearest colour that is not the outline, and their hidden edge gets
   the outline colour, so a part that comes free has an edge. Any colour nearly as dark as the outline counts as
   outline: LPC layers each bring their own near-black, and filling with one made hidden hands black.
+- The hidden part of a limb takes only colours that make up 15% of the limb's inside. A few pixels of a belt or a
+  glove cut with the thigh were otherwise the nearest ones and spread over its whole hidden top.
 - A torso of which a quarter of the rows between the chest and the hips miss the line between those joints is hollow:
   from the side, two arms and an axe cover the belly up to its edge, so filling between the seen pixels leaves a strip
   of back. It is filled out to the shape that spans the seen rows and a disc at the hips, still only under the parts
@@ -2363,6 +2375,12 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 
 ### `character.ts`
 
+- The torso gets three rows of its collar's colours above it, only where the head covers them at rest and they
+  reach down to the shoulders. The head rises with each breath, and the background showed between it and the shoulders.
+- An import stands on straight legs (`style.straightLegs`) if its ankles are less than a quarter of its height apart,
+  its knees bend forward by at least 8 degrees at rest, and the idle's step is at least a pixel. The leg solver bends
+  a knee forward only, so a leg marked with the knee behind it is bent in the idle whatever the hips do, and legs of
+  a few pixels hide the far foot. In both cases the calmer idle only took a foot away.
 - `asDrawn` skins keep each sprite upright in its view and turn it only by the bone's change from rest. The strip
   painter lays every sprite along +x, which resamples it even at rest and would lose the art's pixels.
 - The renderer adds no outline, inner lines or far shading to such a skin: the art has its own.

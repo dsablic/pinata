@@ -16,6 +16,7 @@ export type MotionStyle = {
   seed?: number
   rate?: number
   stride?: number
+  straightLegs?: boolean
 }
 
 const DEGREES = Math.PI / 180
@@ -30,9 +31,10 @@ const STYLE_SCHEMA: Schema = {
     variation: { kind: 'number', min: 0, max: 20, note: 'degrees of seeded offset on every joint' },
     seed: { kind: 'number', integer: true },
     rate: { kind: 'number', min: 0.5, max: 2, note: 'playback speed' },
-    stride: { kind: 'number', min: 0.5, max: 2, note: 'scale of the path' }
+    stride: { kind: 'number', min: 0.5, max: 2, note: 'scale of the path' },
+    straightLegs: { kind: 'boolean', note: 'an idle stands with straight legs and level hips' }
   },
-  optional: ['amplitude', 'swing', 'steady', 'offset', 'variation', 'seed', 'rate', 'stride']
+  optional: ['amplitude', 'swing', 'steady', 'offset', 'variation', 'seed', 'rate', 'stride', 'straightLegs']
 }
 
 export function validateStyle (input: unknown): Validated<MotionStyle> {

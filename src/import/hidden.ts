@@ -16,6 +16,7 @@ type IsLine = (rgb: number | undefined) => boolean
 const LINE_LIGHTNESS = 0.05
 const LEAST_SEEN_SHARE = 0.5
 const HOLLOW_SHARE = 0.25
+const LEAST_COLOUR_SHARE = 0.15
 const LIMB = /^(upperArm|forearm|thigh|shin)/
 const WHOLE = ['torso', 'head']
 
@@ -93,6 +94,14 @@ function insideOf (own: Pixels, isLine: IsLine): Point[] {
   return [inner.filter(at => !isLine(own.get(keyOf(...at)))), plain, all].find(some => some.length > 0) ?? all
 }
 
+function mainlyOf (own: Pixels, inside: Point[]): Point[] {
+  const colourOf = (at: Point): number => own.get(keyOf(...at)) as number
+  const counts = new Map<number, number>()
+  for (const at of inside) counts.set(colourOf(at), (counts.get(colourOf(at)) ?? 0) + 1)
+  const main = inside.filter(at => counts.get(colourOf(at)) as number >= LEAST_COLOUR_SHARE * inside.length)
+  return main.length > 0 ? main : inside
+}
+
 export function lineOf (outline: number): IsLine {
   const darkest = okLab(outline)[0] + LINE_LIGHTNESS
   return rgb => rgb !== undefined && okLab(rgb)[0] <= darkest
@@ -135,7 +144,7 @@ export function fillHidden (
       closeEdge()
       return { name, own, invented }
     }
-    const inside = insideOf(own, isLine)
+    const inside = LIMB.test(name) ? mainlyOf(own, insideOf(own, isLine)) : insideOf(own, isLine)
     const around = area ?? [...disc(a, width / 2), ...disc(b, width / 2)]
     const seen = [...own.keys()].map(pointOf)
     const isOpen = fillsHollow && name === 'torso' && isHollow([...seen, ...[...invented.keys()].map(pointOf)], [a, b])

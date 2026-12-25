@@ -15,6 +15,7 @@ import type { Skin, SkinPart, ViewName } from '../src/formats/skin.ts'
 import { bonesOf, cutParts, line, nearFirst, widthsOf } from '../src/import/cut.ts'
 import type { Owned } from '../src/import/cut.ts'
 import { headColours, withHanging } from '../src/import/hanging.ts'
+import { fillHidden, keyOf } from '../src/import/hidden.ts'
 import { figuresOf, regionsOf } from '../src/import/figures.ts'
 import { camera, groundUnder } from '../src/import/fit.ts'
 import type { Guide } from '../src/import/guides.ts'
@@ -42,6 +43,7 @@ import type { Standing } from './import-fixtures.ts'
 
 const KNIGHT = standingViews('knight')
 const MOST_CHANGED = 0.02
+const NECK_ROWS = 4
 const SAME_PART: Record<string, string> = {
   helmet: 'head',
   hips: 'torso',
@@ -884,6 +886,77 @@ test('a three-quarter view is turned only where both views beside it are drawn',
   assert.deepEqual(madeFrom(['front', 'frontSide', 'side', 'back']), { turned: { backSide }, copied: {} })
 })
 
+test('a head that rises from the shoulders uncovers a neck, not the background', () => {
+  const raised = (joint: string, [x, y, z]: Vec3): Vec3 => {
+    return [x, y + (joint.startsWith('head') ? 3 / camera.pixelsPerUnit : 0), z]
+  }
+  for (const [name, seen] of [['knight', [0, 1, 2, 3, 4]], ['dwarf', [4]]] as const) {
+    const views = cardinal(standingViews(name, 64))
+    const imported = importCharacter(marksOf(views), views)
+    for (const view of seen) {
+      const [rest, up] = [still, raised].map(bend => {
+        return regionsOf(drawn(imported, view * Math.PI / 4, freshPainting(), 160, bend)).length
+      })
+      assert.equal(up, rest, `${name}, view ${view}: ${up} pieces with the head up, ${rest} at rest`)
+    }
+  }
+})
+
+test('the legs of a turned view stand clear of each other where the flat drawing has them clear', () => {
+  for (const name of ['knight', 'dwarf', 'rogue']) {
+    const views = cardinal(standingViews(name))
+    const skinned = importCharacter(marksOf(views), views).look.skin.skin.views!
+    for (const [view, flat] of [['frontSide', 'front'], ['backSide', 'back']] as const) {
+      for (const [joint, limb] of [['hip', 'thigh'], ['knee', 'shin'], ['ankle', 'shin']]) {
+        const [turned, whole] = [view, flat].map(from => {
+          const at = skinned[from].joints!
+          return Math.abs(at[`${joint}L`][0] - at[`${joint}R`][0])
+        })
+        const { rows = [] } = skinned[flat].parts[`${limb}L`]
+        const widths = rows.map(row => inkOf({ rows: [row] })).sort((a, b) => a - b)
+        const least = Math.min(whole, widths[Math.floor(widths.length / 4)])
+        assert.ok(turned >= least, `${name} ${view} ${joint}: ${turned} px apart, ${least} px wide`)
+      }
+    }
+  }
+})
+
+test('the hidden top of a thigh takes the colour of the leg, not of a belt pixel that was cut with it', () => {
+  const [LEG, BELT] = [0x4060c0, 0x906020]
+  const keys = Array.from({ length: 5 * 12 }, (_, i) => keyOf(i % 5, Math.floor(i / 5)))
+  const colours = new Map(keys.map((key, i): [string, number] => [key, i < 25 ? 0xd04040 : i === 32 ? BELT : LEG]))
+  const owned = new Map([
+    ['torso', new Set(keys.slice(0, 25).keys())],
+    ['thighL', new Set(keys.flatMap((_, i) => i < 25 ? [] : [i]))]
+  ])
+  const bones = [{ name: 'thighL', a: [2, 3] as Point, b: [2, 11] as Point, width: 5 }]
+  const [{ invented }] = fillHidden(owned, colours, bones, 'front', keys, undefined, { donors: {}, fillsHollow: false })
+  assert.ok(invented.size > 5)
+  assert.deepEqual([...new Set(invented.values())], [LEG])
+})
+
+test('a character idles on straight legs if its ankles are close together and its knees bend forward', () => {
+  const isStraight = (views: Standing[]): boolean | undefined => {
+    const { files } = importCharacter(marksOf(views), views)
+    return (files['retarget.json'] as { style?: MotionStyle }).style?.straightLegs
+  }
+  const wide = KNIGHT.filter(({ name }) => name === 'front').map(view => {
+    const moved = Object.entries(view.points).map(([joint, [x, y]]): [string, Point] => {
+      return [joint, [x + (/^(ankle|toe)/.test(joint) ? (joint.endsWith('L') ? 4 : -4) : 0), y]]
+    })
+    return { ...view, points: Object.fromEntries(moved) }
+  })
+  const bentBack = CARDINAL.map(view => {
+    const { kneeL, kneeR } = view.points
+    const back = ([x, y]: Point): Point => [x - (view.name === 'side' ? 5 : 0), y]
+    return { ...view, points: { ...view.points, kneeL: back(kneeL), kneeR: back(kneeR) } }
+  })
+  assert.equal(isStraight(KNIGHT), true)
+  assert.equal(isStraight(CARDINAL), true)
+  assert.equal(isStraight(bentBack), undefined, 'a knee behind the leg cannot be held straight')
+  assert.equal(isStraight(wide), undefined)
+})
+
 test('a turned view is one piece without gaps, closed by the outline', () => {
   for (const name of ['knight', 'dwarf', 'rogue', 'wizard']) {
     const views = cardinal(standingViews(name))
@@ -1308,7 +1381,10 @@ test('the body behind a cape is whole in the back view', () => {
 test('the front view keeps its body when a cape hangs behind it', () => {
   const [caped, plain] = [CAPE_IMPORT, importCharacter(marksOf(CARDINAL), CARDINAL)]
   for (const [name, least] of [['torso', 0.98], ['thighL', 0.9], ['upperArmR', 0.9]] as const) {
-    const [own, whole] = [caped, plain].map(({ look }) => inkOf(look.skin.skin.views!.front.parts[name]))
+    const [own, whole] = [caped, plain].map(({ look }) => {
+      const { rows = [] } = look.skin.skin.views!.front.parts[name]
+      return inkOf({ rows: name === 'torso' ? rows.slice(NECK_ROWS) : rows })
+    })
     assert.ok(own >= least * whole, `${name}: ${own} of ${whole}`)
   }
 })

@@ -6,6 +6,7 @@ import { VIEWS } from '../formats/skin.ts'
 import type { Vec3 } from '../math/vec.ts'
 import { pageCamera } from '../page/sprite.ts'
 import { project } from '../raster/camera.ts'
+import { STRAIGHT_STAGGER } from '../mocap/idle.ts'
 import { counterpart } from '../style/views.ts'
 import { turnToWorld } from '../world/yaw.ts'
 import { behindBody, bodyOf, CAPE, capeFiles, hasCape, withMiddles } from './cape.ts'
@@ -22,6 +23,9 @@ const LEAST_HEIGHT = 0.02
 const LEAST_RADIUS = 0.03
 const ROUNDS = 8
 const PRECISION = 1e4
+const NARROW_SHARE = 0.25
+const LEAST_BEND = 8 * Math.PI / 180
+const LEAST_STEP_PX = 1
 
 export const camera = pageCamera(SPRITE_PER_METRE)
 
@@ -121,6 +125,17 @@ export function worstHeight (joints: Joints, views: Views): { joint: string, vie
   return all.reduce((worst, one) => one.pixels > worst.pixels ? one : worst)
 }
 
+function standsStraight (joints: Joints, legLength: number): boolean {
+  const apart = Math.abs(joints.ankleL[0] - joints.ankleR[0])
+  const step = 2 * legLength * Math.sin(STRAIGHT_STAGGER) * camera.pixelsPerUnit
+  const ahead = (from: Vec3, to: Vec3): number => Math.atan2(to[2] - from[2], from[1] - to[1])
+  const bends = ['L', 'R'].map(side => {
+    const [hip, knee, ankle] = ['hip', 'knee', 'ankle'].map(joint => joints[`${joint}${side}`])
+    return ahead(hip, knee) - ahead(knee, ankle)
+  })
+  return apart < NARROW_SHARE * joints.headTop[1] && step >= LEAST_STEP_PX && Math.min(...bends) >= LEAST_BEND
+}
+
 export function fittedPackage (
   name: string, fitted: Joints, radii: Record<string, number>, motion: Styled
 ): StarterFiles {
@@ -145,6 +160,9 @@ export function fittedPackage (
   const tops = isCaped ? ['capeTopL', 'capeTopR', 'capeTop'] : []
   return {
     ...files,
-    'retarget.json': { hang: { chest: ['shoulderL', 'shoulderR', 'head', ...tops], head: ['headTop'] }, ...motion }
+    'retarget.json': {
+      hang: { chest: ['shoulderL', 'shoulderR', 'head', ...tops], head: ['headTop'] },
+      ...(standsStraight(joints, legLength) ? { style: { ...motion.style, straightLegs: true } } : motion)
+    }
   }
 }

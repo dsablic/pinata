@@ -76,6 +76,7 @@ const ARMS = SIDES.map(side => {
 const SOLE_SHARE = 0.1
 const GUIDE_MARGIN = 6
 const UPRIGHT = 'head'
+const NECK_ROWS = 3
 
 type Art = { image: Image, unreduced: Image, placed: Placed, widths: Record<string, number>, tall: number }
 
@@ -276,6 +277,33 @@ function cutView (view: ViewName, art: Art, { joints, letters, bones, owned, fro
 }
 
 type Placeable = Pick<CutView, 'parts' | 'joints'>
+
+function withNeck ({ parts, joints }: Placeable): Record<string, SkinPart> {
+  const { torso, [UPRIGHT]: head } = parts
+  const { rows, pivotA } = torso
+  if (rows === undefined || pivotA === undefined || head.rows === undefined || head.pivotA === undefined) return parts
+  if (rows.length + NECK_ROWS > MAX_SPRITE_SIZE) return parts
+  const [dx, dy] = [0, 1].map(k => {
+    return joints.pelvis[k] - (pivotA as Point)[k] - joints.head[k] + (head.pivotA as Point)[k]
+  })
+  const isUnderHead = (x: number, y: number): boolean => {
+    return (head.rows?.[y + dy]?.[x + dx] ?? TRANSPARENT_CHAR) !== TRANSPARENT_CHAR
+  }
+  const collar = [...rows[Math.min(1, rows.length - 1)]]
+  const top = [...rows[0]].map((key, x) => key === TRANSPARENT_CHAR && isUnderHead(x, 0) ? collar[x] : key)
+  const neck = [top]
+  for (let y = -1; y >= -NECK_ROWS; y--) {
+    const [under] = neck
+    neck.unshift(collar.map((key, x) => {
+      return under[x] !== TRANSPARENT_CHAR && isUnderHead(x, y) ? key : TRANSPARENT_CHAR
+    }))
+  }
+  const lowered = ([x, y]: Point): Point => [x, y + NECK_ROWS]
+  const pivotB = torso.pivotB === undefined ? {} : { pivotB: lowered(torso.pivotB) }
+  const taller = [...neck.map(row => row.join('')), ...rows.slice(1)]
+  const longer = { ...torso, rows: taller, pivotA: lowered(pivotA), ...pivotB }
+  return { ...parts, torso: longer }
+}
 
 function grounded (joints: Joints, { parts, joints: drawnAt }: Placeable, view: ViewName): Record<string, Point> {
   const lowered = ['L', 'R'].flatMap((side): [string, Point][] => {
@@ -538,12 +566,12 @@ function assembled (marks: Marks, { normalised, conversion }: Sized, turnable: V
       const [flat, side] = [sources.flat, sources.side].map(name => seenCuts.get(name) as CutView)
       const made = turnedView(flat, side, { view, bones, look: { lines, apart } })
       const placed = { parts: layered(made.parts, view), joints: grounded(joints, made, view) }
-      return [view, { ...placed, parts: heldTogether(placed, bones, lines) }]
+      return [view, { ...placed, parts: withNeck({ ...placed, parts: heldTogether(placed, bones, lines) }) }]
     }
     const from = copied[view] ?? view
     const cut = seenFrom(cuts.get(from) as CutView, from, view)
     const drawnAt = copied[view] === undefined ? cut.joints : grounded(joints, cut, view)
-    return [view, { parts: layered(cut.parts, view), joints: drawnAt }]
+    return [view, { parts: withNeck({ parts: layered(cut.parts, view), joints: drawnAt }), joints: drawnAt }]
   }))
   const palette = Object.fromEntries([...letters].map(([rgb, key]) => [key, `#${rgb.toString(16).padStart(6, '0')}`]))
   const outlined = lines.length > 0 ? { lines } : {}

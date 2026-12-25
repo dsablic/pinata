@@ -169,6 +169,27 @@ test('an idle sets in and starts again without a jump, and sinks into the knees 
   follow(20)
 })
 
+test('an idle on straight legs turns no shin or thigh far enough to be redrawn', () => {
+  const options = retargetOptions('knight')
+  const turned = (style: MotionStyle): number => {
+    const p = createPlayer({ database: buildDatabase(clips, { ...options, style }), fps: FPS, ground: () => 0 },
+      { position: [0, 0, 0], yaw: 0 })
+    p.perform('idle')
+    const poses = Array.from({ length: 220 }, () => p.step().pose).slice(40)
+    const ranges = legsOf(options.rig).flatMap(({ joints }) => [0, 1].map(i => {
+      const angles = poses.map(pose => {
+        const [, down, ahead] = sub(pose[joints[i + 1]], pose[joints[i]])
+        return Math.atan2(ahead, -down) * 180 / Math.PI
+      })
+      return Math.max(...angles) - Math.min(...angles)
+    }))
+    return Math.max(...ranges)
+  }
+  const [straight, usual] = [turned({ straightLegs: true }), turned({})]
+  assert.ok(straight < 3, `${straight} degrees`)
+  assert.ok(usual > 5.6, `${usual} degrees in the usual idle`)
+})
+
 test('an idle rests in a frame with both feet down', () => {
   const clips = loadClips().map(clip => {
     if (clip.kind !== 'idle') return clip

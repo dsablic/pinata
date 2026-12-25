@@ -33,7 +33,9 @@ const LEAST_PIECE_FILL = 0.25
 const CLOTHED = ['torso', 'upperArmL', 'upperArmR']
 const EDGE_REACH = 3
 const MOST_GAP_SHARE = 0.02
-const LIMBS = [['shoulder', 'elbow', 'wrist', 'hand'], ['hip', 'knee', 'ankle', 'toe']]
+const LEG_ROOM = 1
+const LEG = ['hip', 'knee', 'ankle', 'toe']
+const LIMBS = [['shoulder', 'elbow', 'wrist', 'hand'], LEG]
 const SOURCES: Partial<Record<ViewName, Turned>> = {
   frontSide: { flat: 'front', side: 'side' },
   backSide: { flat: 'back', side: 'side' }
@@ -137,7 +139,30 @@ function reshaped ({ layer, pivotA = [0, 0], pivotB }: SkinPart, rows: Rows): Sk
   return { ...spriteOf(rows, end), layer }
 }
 
-function turnedJoints (flat: Drawn['joints'], side: Drawn['joints']): Drawn['joints'] {
+function legWidth ({ parts }: Drawn, joint: string): number {
+  const widths = ['L', 'R'].flatMap(tag => {
+    const { rows = [] } = parts[`${joint === 'hip' ? 'thigh' : 'shin'}${tag}`]
+    return rows.map(row => [...row].filter(key => key !== TRANSPARENT_CHAR).length)
+  }).sort((a, b) => a - b)
+  return widths[Math.floor(widths.length / 2)] ?? 0
+}
+
+function withOpenLegs (flat: Drawn, turned: Drawn['joints']): Drawn['joints'] {
+  const apartIn = (at: Drawn['joints'], joint: string): number => at[`${joint}L`][0] - at[`${joint}R`][0]
+  const moved = LEG.flatMap((joint): [string, Point][] => {
+    const measured = joint === 'toe' ? 'ankle' : joint
+    const [drawn, seen] = [apartIn(flat.joints, measured), apartIn(turned, measured)]
+    const wanted = Math.min(Math.abs(drawn), legWidth(flat, measured) + LEG_ROOM)
+    const lost = Math.abs(seen) < wanted ? Math.sign(drawn) * wanted - seen : 0
+    const [[leftX, leftY], [rightX, rightY]] = [turned[`${joint}L`], turned[`${joint}R`]]
+    const right = Math.trunc(lost / 2)
+    return [[`${joint}L`, [leftX + lost - right, leftY]], [`${joint}R`, [rightX - right, rightY]]]
+  })
+  return { ...turned, ...Object.fromEntries(moved) }
+}
+
+function turnedJoints (drawn: Drawn, side: Drawn['joints']): Drawn['joints'] {
+  const { joints: flat } = drawn
   const depths = new Map(Object.entries(side).map(([joint, [x]]) => [joint, x]))
   for (const [root, ...others] of LIMBS) {
     const middle = (side[`${root}L`][0] + side[`${root}R`][0]) / 2
@@ -146,9 +171,9 @@ function turnedJoints (flat: Drawn['joints'], side: Drawn['joints']): Drawn['joi
       for (const joint of [root, ...others]) depths.set(`${joint}${tag}`, side[`${joint}${tag}`][0] + off)
     }
   }
-  return Object.fromEntries(Object.entries(flat).map(([joint, [x, y]]): [string, Point] => {
+  return withOpenLegs(drawn, Object.fromEntries(Object.entries(flat).map(([joint, [x, y]]): [string, Point] => {
     return [joint, [Math.round((x + (depths.get(joint) as number)) * Math.SQRT1_2), y]]
-  }))
+  })))
 }
 
 function narrowed (row: Row, depth = 0): Row {
@@ -316,7 +341,7 @@ type View = { view: ViewName, bones: Bones, look: Omit<Look, 'isFront'> }
 export function turnedView (front: Drawn, beside: Drawn, { view, bones, look }: View): Made {
   const { lines } = look
   const [flat, side] = [front, beside].map(drawn => bodyOffHead(drawn, lines))
-  const joints = turnedJoints(flat.joints, side.joints)
+  const joints = turnedJoints(flat, side.joints)
   const endOf = (from: Record<string, Point>, a: string, b: string): Point => {
     return [from[b][0] - from[a][0], from[b][1] - from[a][1]]
   }

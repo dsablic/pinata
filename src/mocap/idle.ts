@@ -17,7 +17,8 @@ const SINK = { share: 0.018, lag: 0 }
 const CHEST = { share: 0.015, lag: 0.06 }
 const HEAD = { share: 0.012, lag: 0.18 }
 const ARMS = { share: 0.012, lag: 0.3 }
-const STAGGER = 8
+const STAGGER = 8 * Math.PI / 180
+export const STRAIGHT_STAGGER = 2.5 * Math.PI / 180
 const STILL: BodyFrame = {
   rotations: {},
   root: { position: [0, 0, 0], yaw: 0, velocity: [0, 0, 0], angularVelocity: 0 },
@@ -25,6 +26,7 @@ const STILL: BodyFrame = {
   contact: [true, true]
 }
 const SHIFT_SHARE = 0.18
+const STRAIGHT_SHIFT_SHARE = 0.09
 const SHIFT_SECONDS = 7
 const BREATH_SECONDS = 2.1
 
@@ -35,8 +37,9 @@ export function idleLayerOf (take: PerformanceTake, rate: number): IdleLayer {
 }
 
 function stanceOf (joints: string[], options: RetargetOptions): Record<string, Matrix> {
+  const stagger = options.style?.straightLegs === true ? STRAIGHT_STAGGER : STAGGER
   const legs = legsOf(options.rig).flatMap(({ joints, ankle, side }) => {
-    const step = axisAngle([1, 0, 0], (side === 'left' ? -STAGGER : STAGGER) * Math.PI / 180)
+    const step = axisAngle([1, 0, 0], side === 'left' ? -stagger : stagger)
     return joints.map((joint, i): [string, Matrix] => [joint, i < joints.indexOf(ankle) ? step : IDENTITY])
   })
   const drawn = new Map([[options.rig.pelvis, IDENTITY] as const, ...legs])
@@ -76,7 +79,10 @@ function below (hierarchy: Hierarchy, roots: string[]): string[] {
 }
 
 export function livenOf (options: RetargetOptions, hierarchy: Hierarchy, layer: IdleLayer): Liven {
-  const { rig, rest, mannequin } = options
+  const { rig, rest, mannequin, style } = options
+  const isStraight = style?.straightLegs === true
+  const sink = { ...SINK, share: isStraight ? 0 : SINK.share }
+  const shift = isStraight ? STRAIGHT_SHIFT_SHARE : SHIFT_SHARE
   const shoulders = armsOf(rig).map(arm => arm.shoulder)
   const chests = [...new Set(shoulders.map(joint => hierarchy.parents[joint] ?? rig.pelvis))]
     .filter(joint => joint !== rig.pelvis)
@@ -94,10 +100,10 @@ export function livenOf (options: RetargetOptions, hierarchy: Hierarchy, layer: 
     const breathed = ({ share, lag }: Breath): number => {
       return weight * share * mannequin.height * (1 - Math.cos(2 * Math.PI * (phase * layer.breaths - lag))) / 2
     }
-    const across = weight * SHIFT_SHARE * span * Math.sin(2 * Math.PI * phase)
+    const across = weight * shift * span * Math.sin(2 * Math.PI * phase)
     moveJoints(pose, transforms, chest, [0, breathed(CHEST), 0])
     moveJoints(pose, transforms, heads, [0, breathed(HEAD), 0])
     moveJoints(pose, transforms, arms, [0, breathed(ARMS), 0])
-    moveJoints(pose, transforms, body, [across, breathed(SINK) - weight * SINK.share * mannequin.height, 0])
+    moveJoints(pose, transforms, body, [across, breathed(sink) - weight * sink.share * mannequin.height, 0])
   }
 }

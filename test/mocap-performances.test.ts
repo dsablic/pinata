@@ -20,7 +20,8 @@ function run (p: ReturnType<typeof player>, frames: number): string[] {
 }
 
 test('performance takes are kept out of matching and an idle take closes on itself', () => {
-  assert.deepEqual(database.performances.map(take => take.kind).sort(), ['attack', 'crouch', 'idle'])
+  const kinds = database.performances.map(take => take.kind).sort()
+  assert.deepEqual(kinds, ['attack', 'crouch', 'flinch', 'fold', 'idle', 'stagger'])
   const names = new Set(database.entries.map(entry => entry.name))
   assert.ok(database.performances.every(take => !names.has(take.name)))
   const { frames } = database.performances.find(take => take.kind === 'idle')!

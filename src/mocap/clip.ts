@@ -17,6 +17,9 @@ export type ClipFrame = {
 }
 export const PERFORMANCE_KINDS = ['idle', 'crouch', 'attack'] as const
 export type PerformanceKind = typeof PERFORMANCE_KINDS[number]
+export const REACTIONS = ['flinch', 'stagger', 'fold'] as const
+export type Reaction = typeof REACTIONS[number]
+export type Performance = PerformanceKind | Reaction
 export type ClipKind = 'jump' | PerformanceKind
 export const GAITS = ['walk', 'run'] as const
 export type Gait = typeof GAITS[number]

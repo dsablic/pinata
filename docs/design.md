@@ -908,6 +908,15 @@ Plan: [page world](plans/2026-10-31-page-world.md).
   there, and the painter's hysteresis keeps the order. The amplitude is a share of the ankles' distance and fits any
   character; what a back view must show is the foot over what hangs behind it, which is the skin's `layer` on the foot
   sprites (the dwarf's `backSide`), as for the wizard's.
+- Reactions to a blow (`reaction.ts`) are composed from the idle for every character: `flinch`, `stagger` and `fold`,
+  each a list of postures in time, performed as an attack is. Three that differed only in how far the chest tilted
+  looked alike to the owner at sprite size, so each moves other parts of the body: the flinch lifts the hands to the
+  face, the stagger throws the arms out and steps back with the right foot, after which the left gives way and shifts
+  forward, the fold bends over by 60 degrees. The first posture is reached in two frames, as a blow has no wind-up. In
+  the fold a hand that carries something drops instead of holding the belly, or the weapon vanishes behind the body.
+  The body ends where it stood: moving a character that is knocked back is the game's part, and so is the choice of
+  the reaction. The stagger's foot steps by lifting its contact, and the player lands it; the flinch and the fold hold
+  both feet. The live runtime's `hit` stays a push on the cloth and the body, not one of these takes.
 - `style.straightLegs` is a calmer idle: the feet 2.5 degrees apart instead of 8, no sink into the knees, and half
   the shift across. A drawn limb turns in steps of 11.25 degrees, so the few degrees a sinking hip bends the knee
   showed on narrow legs as a kink that came and went, and the owner saw the legs as twisted. The chest, head and arms
@@ -1540,14 +1549,14 @@ Plan: [page world](plans/2026-10-31-page-world.md).
   edge, and the others between (`front-right`, `back-right`, `back`, `back-left`, `left`, `front-left`), at yaws that
   are multiples of 45 degrees from `front`. Each is the centre of one view sector, so every frame of a non-turning
   animation is drawn from the view of its direction (a gate).
-- Behaviours: `idle` is the captured standing take (below), looped; `crouch` and `attack` are one-shot takes
-  played on command, from rest to rest (the attack is the character's own, captured or composed); `walk` and `run`
-  at the character's Froude speeds (`database.speeds`, the page walks at the same), rounded so that one lap of the
-  loop the player plays at that speed takes a whole number of frames (`wholeLapSpeed`: the loops are exact, and a lap
-  of 17.6 frames left no cut that closed); `turn` a quarter
-  turn on the spot (two names forward in the direction list: `turn-right` ends facing `back`), from rest to rest; `jump`
-  a standing jump forward on flat ground, from rest to rest, with the longest captured jump take's run and apex as the
-  jump asked of the player (1.05 m, 0.35 m), so the take plays as captured.
+- Behaviours: `idle` is the captured standing take (below), looped; `crouch`, `attack`, `flinch`, `stagger` and `fold`
+  are one-shot takes played on command, from rest to rest (the attack is the character's own, captured or composed);
+  `walk` and `run` at the character's Froude speeds (`database.speeds`, the page walks at the same), rounded so that
+  one lap of the loop the player plays at that speed takes a whole number of frames (`wholeLapSpeed`: the loops are
+  exact, and a lap of 17.6 frames left no cut that closed); `turn` a quarter turn on the spot (two names forward in
+  the direction list: `turn-right` ends facing `back`), from rest to rest; `jump` a standing jump forward on flat
+  ground, from rest to rest, with the longest captured jump take's run and apex as the jump asked of the player (1.05
+  m, 0.35 m), so the take plays as captured.
 - A looping run is warmed up (240 frames for idle, 144 for walk and run) and then recorded for a window (two periods and
   a lead for idle, a period being the idle layer's: three laps of the take for the examples; 144, 96 frames), all drawn
   in all eight directions in order. A loop is the span `from..to` of that window. Candidates are the pairs of frames a
@@ -1618,10 +1627,10 @@ Plan: [page world](plans/2026-10-31-page-world.md).
   so the loop gate cannot measure it) and subject 141's waiting is a restless look-around that steps. The chosen window
   moves little, so in one view of the two smallest characters (the back-left view of the rogue and wizard) most steps
   change no pixel and the loop is reported as not measured; the gate is not loosened for it.
-- A one-shot run (turn, jump, crouch, attack) is cut from the command to the first frame after which no joint or cloth
-  point moves more than 2 mm for six frames. Twelve frames at rest before the command are drawn and dropped, to prime
-  the painter's state. A crouch or attack take that is missing is an error, as for idle: a character without it would
-  otherwise record a standing figure under that name.
+- A one-shot run (turn, jump, crouch, attack, a reaction) is cut from the command to the first frame after which no
+  joint or cloth point moves more than 2 mm for six frames. Twelve frames at rest before the command are drawn and
+  dropped, to prime the painter's state. A crouch or attack take that is missing is an error, as for idle: a character
+  without it would otherwise record a standing figure under that name.
 - Directions, their names, yaws and views (`yawOf`, `viewOf`, `expectedSector`) are in `directions.ts`, which loads the
   camera and the view chooser and not the page's cast or the world, so the gate modules and the gate unit tests do not
   load them.
@@ -1768,9 +1777,9 @@ Plan: [page world](plans/2026-10-31-page-world.md).
   fails, one line (`ground FAIL idle-left 51/102 3px above; idle-back-left 51/102 2px above`, wrapped at 120 columns)
   naming every failing track with its key numbers, and each distinct hint once, after the first line that has it;
   tracks not measured, passes and engine notes are counted. It has no cap: a cap hides a failing track from the author
-  who has to fix it, and the lines are short enough that all 56 tracks failing every gate that a track can fail
-  (`loop` on 24, `ground` on 8, `drawn` on 5 views) takes under 2,000 characters, against the budget of 4,000 for the
-  failing lines and hints.
+  who has to fix it, and the lines are short enough that all 80 tracks failing every gate that a track can fail
+  (`loop` on 24, `ground` on 8, `drawn` on 5 views) fits the budget of 4,000 characters for the failing lines and
+  hints.
 - `npm run export -- <character dir> <out dir>` writes `<name>.png` and `<name>.json`, prints each check (`ok`,
   `FAIL`, `note` for an engine gate that missed, or `n/a` for not measured) and exits 1 when a measured gate that a
   character file can fix fails. The character's directory name is its

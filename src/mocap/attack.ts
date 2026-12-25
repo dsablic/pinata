@@ -12,13 +12,13 @@ import type { PerformanceTake } from './database.ts'
 import { spanKey } from './span.ts'
 import type { BodyFrame, RetargetOptions } from './retarget.ts'
 
-type Reach = { upper: Vec3, fore: Vec3 }
+export type Reach = { upper: Vec3, fore: Vec3 }
 type Key = { at: number, lean: number, twist: number, arms: 'base' | 'draw' | 'strike' }
 type Turn = { back: number, ahead: number }
 type Gesture = { draw: Reach, strike: Reach }
 type Plan = Gesture & { keys: Key[], arms: (arms: Arm[]) => Arm[], point?: Vec3, holdsFeet?: boolean }
 
-const DEGREES = Math.PI / 180
+export const DEGREES = Math.PI / 180
 const CAST_SECONDS = [0.35, 0.45, 0.6, 0.95, 1.5]
 const THRUST_SECONDS = [0.5, 0.6, 0.725, 1, 1.45]
 const SLASH_SECONDS = [0.3, 0.42, 0.54, 0.8, 1.15]
@@ -68,7 +68,7 @@ function sided (v: Vec3, arm: Arm): Vec3 {
   return normalize([arm.side === 'right' ? -v[0] : v[0], v[1], v[2]])
 }
 
-function armTurns (arm: Arm, reach: Reach, options: RetargetOptions): Record<string, Matrix> {
+export function armTurns (arm: Arm, reach: Reach, options: RetargetOptions): Record<string, Matrix> {
   const { rest, map } = options
   const turns: Record<string, Matrix> = {}
   arm.joints.slice(0, -1).forEach((joint, i) => {
@@ -113,6 +113,11 @@ function frameAt (seconds: number, base: BodyFrame, keys: Array<Key & { turns: R
   return { ...base, rotations }
 }
 
+export function chestJoints ({ map }: RetargetOptions): string[] {
+  const chest = Object.keys(map.turn).find(joint => map.span?.[joint] !== undefined)
+  return chest === undefined ? [] : [chest, spanKey(chest)]
+}
+
 export function swingsNothing (rig: Rig, attack: AttackKind): boolean {
   return attack === 'swing' && armsOf(rig).every(arm => (arm.carried?.length ?? 0) === 0)
 }
@@ -135,8 +140,7 @@ export function composedAttack (
   const keys = plan.keys.map(key => {
     return { ...key, twist: toward * key.twist, turns: turnsOf(key.arms === 'draw' ? 'draw' : 'strike') }
   })
-  const chest = Object.entries(options.map.turn).find(([joint]) => options.map.span?.[joint] !== undefined)?.[0]
-  const torso = chest === undefined ? [] : [chest, spanKey(chest)]
+  const torso = chestJoints(options)
   const count = Math.round(keys[keys.length - 1].at * idle.fps) + 1
   const loop = idle.frames.length - 1
   const frames = Array.from({ length: count }, (_, k) => frameAt(k / idle.fps, idle.frames[k % loop], keys, torso))

@@ -82,7 +82,7 @@ test('every track of every animation failing several gates stays within the comp
     const frames = [1, 2, 3, 4, 5].map(length => ({ ...feetFrame(feet), image: bar(length) }))
     return trackOf(frames, { behaviour, direction, loop: looping.includes(behaviour) })
   }))
-  assert.equal(tracks.length, 56)
+  assert.equal(tracks.length, 80)
   const checks = checksOf(recordingOf(tracks))
   const failed = failedGates(checks)
   for (const gate of ['loop', 'ground', 'drawn']) assert.ok(failed.some(check => check.gate === gate), gate)
@@ -108,7 +108,7 @@ for (const name of SKINNED_HUMANOIDS) {
   })
 }
 
-const ANIMATIONS = ['idle', 'walk', 'run', 'turn', 'jump', 'crouch', 'attack']
+const ANIMATIONS = ['idle', 'walk', 'run', 'turn', 'jump', 'crouch', 'attack', 'flinch', 'stagger', 'fold']
 const durationAt = (index: number): number => Math.round((index + 1) * 1000 / 24) - Math.round(index * 1000 / 24)
 
 function tracksOf (recording: Recording, behaviour: string): Track[] {

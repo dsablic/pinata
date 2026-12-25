@@ -21,7 +21,7 @@ skin you draw, and the commands that check, preview and export it. It needs noth
 | `pinata skin fit <dir> [<skin.json>]` | Flags sprites whose length does not suit their bone | printed lines only |
 | `pinata render <dir> <out>` | A skinned character's idle in eight directions and walk, crouch and attack strips, for looking | `idle-directions.png`, `walk-strip.png`, `crouch-strip.png`, `attack-strip.png` |
 | `pinata review <dir> [--walk] [--out <dir>]` | Three blind AI judges name the direction of each idle frame (and walk frames with `--walk`); prints what was misread and the cue to draw. **Costs money; every judge's cost is printed**, needs the `claude` CLI | the panel and key in `<dir>/report/review` |
-| `pinata export <dir> <out> [--full]` | Idle (a captured standing take, looped), walk, run, turn, jump, crouch and attack, each in eight directions | per animation `<name>-<animation>.png` (sprite sheet), `.json` (Aseprite JSON array format: frames, durations, tags `<animation>-<direction>`, the anchor as a slice pivot) and `.aseprite` (Aseprite's binary format) |
+| `pinata export <dir> <out> [--full]` | Idle (a captured standing take, looped), walk, run, turn, jump, crouch, attack and three reactions to a blow (flinch, stagger, fold), each in eight directions | per animation `<name>-<animation>.png` (sprite sheet), `.json` (Aseprite JSON array format: frames, durations, tags `<animation>-<direction>`, the anchor as a slice pivot) and `.aseprite` (Aseprite's binary format) |
 
 Exit codes: 0 ok; 1 a gate failed whose fix is in the character's files (a `hint:` line says which file and what to
 change); 2 bad arguments, a package that does not load, or a character the command cannot work on (`render` and

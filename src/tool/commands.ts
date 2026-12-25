@@ -178,7 +178,8 @@ export const COMMANDS: Command[] = [
   {
     name: 'export',
     summary: 'record every animation in eight directions and write a sprite sheet per animation',
-    description: 'Record idle, walk, run, turn, jump, crouch and attack in eight directions, write for each ' +
+    description: 'Record idle, walk, run, turn, jump, crouch, attack and three reactions to a blow (flinch, stagger, ' +
+      'fold) in eight directions, write for each ' +
       'animation a sprite sheet PNG, an Aseprite-format JSON and an .aseprite file, and print the export gates. ' +
       'Engine notes do not fail the command.',
     schema: {

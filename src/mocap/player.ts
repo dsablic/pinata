@@ -16,7 +16,7 @@ import { arcOver, heightAt, jumpHeightOf, legLengthOf, MOST_JUMP_SPEED } from '.
 import type { Arc } from './jump.ts'
 import { ankleVelocity, featureOf, featureWeights, HORIZONS, lapOf, rootAt } from './database.ts'
 import type { Intent, JumpTake, MotionDatabase, PerformanceTake } from './database.ts'
-import type { PerformanceKind } from './clip.ts'
+import type { Performance } from './clip.ts'
 import { sampleFrame } from './cycle.ts'
 import { idleLayerOf, livenOf } from './idle.ts'
 import { assemble, raise } from './retarget.ts'
@@ -62,7 +62,7 @@ export type Player = {
   jump: (target: JumpTarget) => boolean
   jumping: () => boolean
   cancelJump: () => void
-  perform: (kind: PerformanceKind) => boolean
+  perform: (kind: Performance) => boolean
   performing: () => boolean
   cancelPerformance: () => void
 }
@@ -804,7 +804,7 @@ export function createPlayer (options: PlayerOptions, start: { position: Vec3, y
     if (performing !== undefined) resume()
   }
 
-  const perform = (kind: PerformanceKind): boolean => {
+  const perform = (kind: Performance): boolean => {
     const take = database.performances.find(own => own.kind === kind)
     if (take === undefined || performing !== undefined || jump !== undefined || fallSpeed !== undefined) return false
     command = { speed: 0, heading: take.holdsFeet === true ? body.yaw : command.heading }

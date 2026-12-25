@@ -5,7 +5,8 @@ import type { Leg } from '../formats/rig.ts'
 import { createImage, getPixel, setPixel, TRANSPARENT } from '../image.ts'
 import type { Image } from '../image.ts'
 import type { Vec3 } from '../math/vec.ts'
-import type { Gait, PerformanceKind } from '../mocap/clip.ts'
+import { REACTIONS } from '../mocap/clip.ts'
+import type { Gait, Performance } from '../mocap/clip.ts'
 import type { MotionDatabase, PerformanceTake } from '../mocap/database.ts'
 import { DEFAULT_JUMP_KIND, jumpOf } from '../mocap/jump.ts'
 import type { JumpReach } from '../mocap/jump.ts'
@@ -33,7 +34,7 @@ import type { ReadWorld } from '../world/bundle.ts'
 import type { CastMember } from '../world/world.ts'
 import { turnToWorld } from '../world/yaw.ts'
 
-export type Behaviour = PerformanceKind | 'walk' | 'run' | 'turn' | 'jump'
+export type Behaviour = Performance | 'walk' | 'run' | 'turn' | 'jump'
 export type Moment = { joints: Pose, curves: Record<string, Vec3[]>, position: Vec3, yaw: number, planted: boolean[] }
 export type Span = { from: number, to: number }
 export type Take = { frames: Moment[], from: number, to: number, loop: boolean }
@@ -47,7 +48,8 @@ export type Cell = { width: number, height: number, pivot: [number, number], roo
 export type Recording = { name: string, cell: Cell, spritePerMetre: number, tracks: Track[] }
 
 export const SKINNED_HUMANOIDS = ['knight', 'rogue', 'dwarf', 'wizard']
-export const BEHAVIOURS: Behaviour[] = ['idle', 'walk', 'run', 'turn', 'jump', 'crouch', 'attack']
+export const BEHAVIOURS: Behaviour[] = ['idle', 'walk', 'run', 'turn', 'jump', 'crouch', 'attack', ...REACTIONS]
+const PERFORMED = ['crouch', 'attack', ...REACTIONS] as const
 
 const EAST = Math.PI / 2
 const TURN_ANGLE = Math.PI / 2
@@ -265,7 +267,7 @@ function untilStill (s: Stepper, first: Moment): Moment[] {
   return frames.slice(0, frames.length - Math.max(0, still - 1))
 }
 
-function performanceOf (subject: Subject, kind: PerformanceKind): PerformanceTake {
+function performanceOf (subject: Subject, kind: Performance): PerformanceTake {
   const take = subject.member.capture!.performances.find(own => own.kind === kind)
   if (take === undefined) throw new Error(`${subject.name}'s motion has no ${kind} take`)
   return take
@@ -317,9 +319,10 @@ export function takeOf (subject: Subject, behaviour: Behaviour, shift = 0): Take
   const s = stepper(subject)
   if (loopingOf(subject, behaviour) !== undefined) return looping(s, subject, behaviour, shift)
   if (behaviour === 'turn') return oneShot(s, () => s.player.command({ speed: 0, heading: EAST + TURN_ANGLE }))
-  if (behaviour === 'crouch' || behaviour === 'attack') {
-    performanceOf(subject, behaviour)
-    return oneShot(s, () => { s.player.perform(behaviour) })
+  const performed = PERFORMED.find(own => own === behaviour)
+  if (performed !== undefined) {
+    performanceOf(subject, performed)
+    return oneShot(s, () => { s.player.perform(performed) })
   }
   return oneShot(s, () => {
     const { run } = standingJump(subject.member.capture!)

@@ -46,9 +46,7 @@ reliably. In the roadmap's order:
    walk and the cast are picked in 3 of 5 pairs, the slashes and the thrust in none of 5. Gates on timing did not
    predict the picks, so a change of look is shown before it is built. Stepping on twos is not built. Imports whose
    side view differs from its neighbours keep the square chest, and their arms stay on the shoulder in a punch.
-   Three reactions to a blow (flinch, stagger, fold) are built. Imports
-   whose side view has the knee level with or behind the leg (the image-model ones) idle with bent knees, as the leg
-   solver only bends a knee forward. The dwarf drawn again as an import shows no feet from the back.
+   Three reactions to a blow (flinch, stagger, fold) are built.
 3. **[Animation benchmark](plans/2026-11-05-animation-benchmark.md), batch B:** the scorecard's computed numbers on
    both sides; a single-model judge would be a new gate fixed before its run. Runs beside 1 and 2.
 4. **Views:** import batches B and C, with view providers tried against the agent. The direction gates were missed

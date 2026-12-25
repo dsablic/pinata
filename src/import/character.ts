@@ -39,7 +39,7 @@ import type { Marks, MarkedView, Point } from './points.ts'
 import { medianOf } from './samples.ts'
 import { holdingArms, isItem, ITEM_JOINTS, itemColours, withEdges, withItemSeeds } from './item.ts'
 import type { ItemColours } from './item.ts'
-import { mirroredAsDrawn } from '../style/views.ts'
+import { counterpart, mirroredAsDrawn } from '../style/views.ts'
 import { carries, swingStyle } from './swing.ts'
 import type { Arm } from './swing.ts'
 import { heldTogether, turnedFrom, turnedView } from './turned.ts'
@@ -174,11 +174,17 @@ type Boned = { bones: Bone[], owned: Owned }
 type Colours = { joints: Joints, cape: CapeLook, items: ItemColours }
 type Cutting = Boned & { joints: Joints, letters: Map<number, string>, front?: CutView, fillsHollow: boolean }
 
+const LEG_JOINT = /^(hip|knee|ankle|toe)[LR]$/
+
 function fittedPoints (view: ViewName, { placed }: Art, joints: Joints): Record<string, Point> {
   const { points, centre, ground } = placed
   return withMiddles(Object.fromEntries(Object.keys(joints).map((joint): [string, Point] => {
+    if (points[joint] !== undefined) return [joint, points[joint]]
     const [u, v] = restPixel(joints, joint, view)
-    return [joint, points[joint] ?? [u + centre, v + ground]]
+    const other = LEG_JOINT.test(joint) ? points[counterpart(joint)] : undefined
+    if (other === undefined) return [joint, [u + centre, v + ground]]
+    const [x, y] = restPixel(joints, counterpart(joint), view)
+    return [joint, [other[0] + u - x, other[1] + v - y]]
   })), Math.floor)
 }
 
@@ -196,8 +202,13 @@ function refuseLost (cuts: Map<ViewName, CutView>, part: string, said: string): 
   if (seen.every(count => count <= 0)) throw new Error(said)
 }
 
+function downToSole (bone: Bone): Bone {
+  const { name, a: [, ankle], b: [x, toe] } = bone
+  return name.startsWith('foot') && toe < ankle ? { ...bone, b: [x, 2 * ankle - toe] } : bone
+}
+
 function bonesIn (view: ViewName, art: Art, joints: Joints): Bone[] {
-  const bones = bonesOf(bodyOf(joints).parts, fittedPoints(view, art, joints), art.widths)
+  const bones = bonesOf(bodyOf(joints).parts, fittedPoints(view, art, joints), art.widths).map(downToSole)
   return nearFirst(bones.sort((a, b) => layerOf(a.name, view) - layerOf(b.name, view)), view)
 }
 

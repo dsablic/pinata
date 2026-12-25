@@ -935,7 +935,53 @@ test('the hidden top of a thigh takes the colour of the leg, not of a belt pixel
   assert.deepEqual([...new Set(invented.values())], [LEG])
 })
 
-test('a character idles on straight legs if its ankles are close together and its knees bend forward', () => {
+const BENT_BACK = CARDINAL.map(view => {
+  const { kneeL, kneeR } = view.points
+  const back = ([x, y]: Point): Point => [x - (view.name === 'side' ? 5 : 0), y]
+  return { ...view, points: { ...view.points, kneeL: back(kneeL), kneeR: back(kneeR) } }
+})
+
+test('a knee drawn behind its leg is fitted in front of it, and the resting art stays', () => {
+  const { look, roundTrip } = importCharacter(marksOf(BENT_BACK), BENT_BACK)
+  const { joints } = look.skin.mannequin
+  for (const side of ['L', 'R']) {
+    const [hip, knee, ankle] = ['hip', 'knee', 'ankle'].map(joint => joints[joint + side])
+    const share = (hip[1] - knee[1]) / (hip[1] - ankle[1])
+    assert.ok(knee[2] > hip[2] + share * (ankle[2] - hip[2]), `knee${side} at ${knee}`)
+  }
+  for (const { view, changed } of roundTrip) assert.ok(changed <= MOST_CHANGED, `${view}: ${changed}`)
+})
+
+test('a leg marked on one side only has its other leg cut along the same drawing', () => {
+  const oneLeg = BENT_BACK.map(view => {
+    const kept = Object.entries(view.points).filter(([joint]) => view.name !== 'side' || !/^(knee|ankle)L/.test(joint))
+    return { ...view, points: Object.fromEntries(kept) }
+  })
+  const [one, both] = [oneLeg, BENT_BACK].map(views => {
+    return importCharacter(marksOf(views), views).look.skin.skin.views!.side!.joints!
+  })
+  for (const joint of ['knee', 'ankle']) {
+    const [left, right] = [one[`${joint}L`], one[`${joint}R`]]
+    assert.deepEqual(right, both[`${joint}R`])
+    assert.ok(Math.hypot(left[0] - right[0], left[1] - right[1]) <= 3, `${joint}: ${left} and ${right}`)
+  }
+})
+
+test('a foot whose toe is marked above its ankle has the boot below the ankle', () => {
+  const raised = CARDINAL.map(view => {
+    if (view.name !== 'back') return view
+    const { ankleL, ankleR } = view.points
+    const over = ([x, y]: Point): Point => [x, y - 2]
+    return { ...view, points: { ...view.points, toeL: over(ankleL), toeR: over(ankleR) } }
+  })
+  const { parts } = importCharacter(marksOf(raised), raised).look.skin.skin.views!.back!
+  for (const foot of ['footL', 'footR']) {
+    assert.notEqual(parts[foot].hidden, true, foot)
+    assert.ok(soleDrop(parts[foot]) > 0, `${foot} ends at its ankle`)
+  }
+})
+
+test('a character idles on straight legs if its ankles are close together', () => {
   const isStraight = (views: Standing[]): boolean | undefined => {
     const { files } = importCharacter(marksOf(views), views)
     return (files['retarget.json'] as { style?: MotionStyle }).style?.straightLegs
@@ -946,14 +992,9 @@ test('a character idles on straight legs if its ankles are close together and it
     })
     return { ...view, points: Object.fromEntries(moved) }
   })
-  const bentBack = CARDINAL.map(view => {
-    const { kneeL, kneeR } = view.points
-    const back = ([x, y]: Point): Point => [x - (view.name === 'side' ? 5 : 0), y]
-    return { ...view, points: { ...view.points, kneeL: back(kneeL), kneeR: back(kneeR) } }
-  })
   assert.equal(isStraight(KNIGHT), true)
   assert.equal(isStraight(CARDINAL), true)
-  assert.equal(isStraight(bentBack), undefined, 'a knee behind the leg cannot be held straight')
+  assert.equal(isStraight(BENT_BACK), true)
   assert.equal(isStraight(wide), undefined)
 })
 

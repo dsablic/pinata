@@ -2386,10 +2386,18 @@ runs the first step alone: images of one character in, one pixel per art pixel o
 
 - The torso gets three rows of its collar's colours above it, only where the head covers them at rest and they
   reach down to the shoulders. The head rises with each breath, and the background showed between it and the shoulders.
-- An import stands on straight legs (`style.straightLegs`) if its ankles are less than a quarter of its height apart,
-  its knees bend forward by at least 8 degrees at rest, and the idle's step is at least a pixel. The leg solver bends
-  a knee forward only, so a leg marked with the knee behind it is bent in the idle whatever the hips do, and legs of
-  a few pixels hide the far foot. In both cases the calmer idle only took a foot away.
+- An import stands on straight legs (`style.straightLegs`) if its ankles are less than a quarter of its height apart
+  and the idle's step is at least a pixel. Legs of a few pixels hide the far foot, so the calmer idle would only take
+  a foot away.
+- A knee fitted level with or behind its leg (a bend under 8 degrees) is put in front of it, bent by 24 degrees. The
+  leg solver bends a knee forward only, so such a leg was drawn bent in every idle frame. Only the body's depth
+  changes: each view keeps the marked pixels, and the resting art stays as it is.
+- A leg joint marked on one side only is placed on the other from the marked one, by the distance between the two in
+  the body. The body's own place for it can be pixels off the drawing, most of all at a knee that was put forward,
+  and the far leg was then cut beside the near one. Arms keep the body's own place: a side view often draws the far
+  arm apart from the near one, and the rule moved it further off.
+- A foot whose toe is marked above its ankle, in any view, is cut downwards from the ankle by the same distance. Boots
+  seen from behind are marked so, and a foot that ran up inside the shin got no pixels.
 - `asDrawn` skins keep each sprite upright in its view and turn it only by the bone's change from rest. The strip
   painter lays every sprite along +x, which resamples it even at rest and would lose the art's pixels.
 - The renderer adds no outline, inner lines or far shading to such a skin: the art has its own.

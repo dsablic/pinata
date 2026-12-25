@@ -25,6 +25,7 @@ const ROUNDS = 8
 const PRECISION = 1e4
 const NARROW_SHARE = 0.25
 const LEAST_BEND = 8 * Math.PI / 180
+const STANDING_BEND = 24 * Math.PI / 180
 const LEAST_STEP_PX = 1
 
 export const camera = pageCamera(SPRITE_PER_METRE)
@@ -108,12 +109,13 @@ export function fitJoints (views: Views): Joints {
   const marked = Object.values(views)
   const tall = Math.max(...marked.map(({ points, ground }) => ground - points.headTop[1])) / camera.pixelsPerUnit
   const size = tall / top(template)
-  return symmetric(Object.fromEntries(Object.entries(template).map(([joint, at]) => {
+  const fitted = Object.fromEntries(Object.entries(template).map(([joint, at]) => {
     const start = at.map(v => v * size) as Vec3
     const rows = Object.entries(views).flatMap(([view, placed]) => rowsOf(view as ViewName, placed, joint))
     const found = solved(rows, start)
     return [joint, [found[0], Math.max(LEAST_HEIGHT, found[1]), found[2]] as Vec3]
-  })))
+  }))
+  return withForwardKnees(symmetric(fitted))
 }
 
 export function worstHeight (joints: Joints, views: Views): { joint: string, view: string, pixels: number } {
@@ -125,15 +127,30 @@ export function worstHeight (joints: Joints, views: Views): { joint: string, vie
   return all.reduce((worst, one) => one.pixels > worst.pixels ? one : worst)
 }
 
-function standsStraight (joints: Joints, legLength: number): boolean {
-  const apart = Math.abs(joints.ankleL[0] - joints.ankleR[0])
-  const step = 2 * legLength * Math.sin(STRAIGHT_STAGGER) * camera.pixelsPerUnit
+function kneeBends (joints: Joints): number[] {
   const ahead = (from: Vec3, to: Vec3): number => Math.atan2(to[2] - from[2], from[1] - to[1])
-  const bends = ['L', 'R'].map(side => {
+  return ['L', 'R'].map(side => {
     const [hip, knee, ankle] = ['hip', 'knee', 'ankle'].map(joint => joints[`${joint}${side}`])
     return ahead(hip, knee) - ahead(knee, ankle)
   })
-  return apart < NARROW_SHARE * joints.headTop[1] && step >= LEAST_STEP_PX && Math.min(...bends) >= LEAST_BEND
+}
+
+function withForwardKnees (joints: Joints): Joints {
+  if (Math.min(...kneeBends(joints)) >= LEAST_BEND) return joints
+  const moved = ['L', 'R'].map((side): [string, Vec3] => {
+    const [hip, [x, y], ankle] = ['hip', 'knee', 'ankle'].map(joint => joints[`${joint}${side}`])
+    const [above, below] = [hip[1] - y, y - ankle[1]]
+    const straight = hip[2] + (ankle[2] - hip[2]) * above / (above + below)
+    const forward = STANDING_BEND * above * below / (above + below)
+    return [`knee${side}`, [x, y, Math.round((straight + forward) * PRECISION) / PRECISION]]
+  })
+  return { ...joints, ...Object.fromEntries(moved) }
+}
+
+function standsStraight (joints: Joints, legLength: number): boolean {
+  const apart = Math.abs(joints.ankleL[0] - joints.ankleR[0])
+  const step = 2 * legLength * Math.sin(STRAIGHT_STAGGER) * camera.pixelsPerUnit
+  return apart < NARROW_SHARE * joints.headTop[1] && step >= LEAST_STEP_PX
 }
 
 export function fittedPackage (

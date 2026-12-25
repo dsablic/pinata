@@ -2348,6 +2348,11 @@ runs the first step alone: images of one character in, one pixel per art pixel o
   their outermost pixels in each row. Fills take the nearest colour that is not the outline, and their hidden edge gets
   the outline colour, so a part that comes free has an edge. Any colour nearly as dark as the outline counts as
   outline: LPC layers each bring their own near-black, and filling with one made hidden hands black.
+- A torso of which a quarter of the rows between the chest and the hips miss the line between those joints is hollow:
+  from the side, two arms and an axe cover the belly up to its edge, so filling between the seen pixels leaves a strip
+  of back. It is filled out to the shape that spans the seen rows and a disc at the hips, still only under the parts
+  that cover it. Without it the background shows through the waist once the arms rise. A three-quarter view is built
+  from the torsos without this filling, as it would draw the invented belly where it is seen at rest.
 - A copied limb is moved to its own joint, which can put its inside on the edge of the figure. An invented pixel beside
   an empty one is drawn in the outline colour, or the far limb has an open edge once the near one moves away. Art
   without a dark outline gets no edges: its commonest edge colour is a shirt's or a leg's, not a line.
@@ -2371,6 +2376,11 @@ runs the first step alone: images of one character in, one pixel per art pixel o
   shoulder turned into a blow started the arm from the middle of a chest seen square on, with the corner of the
   shoulder left bare. The turned chest keeps its own steadied angles, lengths and joints, as they are measured from
   another view. Idles, walks and runs of the imported characters do not reach the limit.
+- The chest stays in the body's view when the neighbouring drawing of it shares less than 80% of its colours, lines
+  left out. Then it is not the same garment turned: a pack or a bare back that a cape covers appeared for a few frames
+  in the middle of a swing. The two LPC characters share 83% and more between all neighbours, an imported dwarf with a
+  pack 46% from the side to the back. Seen from the side, most other imports stay under the limit too, so there the
+  arm of a turned shoulder starts from a chest that is not turned.
 - In a turned chest a drawn shoulder goes at most 1 px below its place in the art.
 - An item held by a turned chest keeps the drawing and the layer it has in the body's view: the neighbouring view may
   show a blade end-on or behind the body, and the weapon would vanish in the middle of the blow.

@@ -171,7 +171,7 @@ function linesOf (arts: Art[], letters: Map<number, string>): string[] {
 type CutView = Drawn & { hidden: Hidden[], carrying: Arm[], pixels: Record<string, Pixels> }
 type Boned = { bones: Bone[], owned: Owned }
 type Colours = { joints: Joints, cape: CapeLook, items: ItemColours }
-type Cutting = Boned & { joints: Joints, letters: Map<number, string>, front?: CutView }
+type Cutting = Boned & { joints: Joints, letters: Map<number, string>, front?: CutView, fillsHollow: boolean }
 
 function fittedPoints (view: ViewName, { placed }: Art, joints: Joints): Record<string, Point> {
   const { points, centre, ground } = placed
@@ -223,7 +223,7 @@ function bonedViews (arts: Map<ViewName, Art>, colours: Colours): Map<ViewName, 
   return new Map(boned.map(({ view, bones, ...cut }) => [view, { bones, owned: withHanging(cut, own, isLine) }]))
 }
 
-function cutView (view: ViewName, art: Art, { joints, letters, bones, owned, front }: Cutting): CutView {
+function cutView (view: ViewName, art: Art, { joints, letters, bones, owned, front, fillsHollow }: Cutting): CutView {
   const { image, placed: { centre, ground } } = art
   const fitted = fittedPoints(view, art, joints)
   const { parts } = bodyOf(joints)
@@ -244,7 +244,8 @@ function cutView (view: ViewName, art: Art, { joints, letters, bones, owned, fro
       return [keyOf(x - dx, y + dy), rgb]
     }))]]
   }))
-  const filled = fillHidden(owned, colours, placed, view, keys, isDark(outline) ? outline : undefined, donors)
+  const line = isDark(outline) ? outline : undefined
+  const filled = fillHidden(owned, colours, placed, view, keys, line, { donors, fillsHollow })
   const sprites = filled.map((part): [string, SkinPart] => {
     const { a, b } = parts.find(({ name }) => name === part.name) as { a: string, b: string }
     const pivots = [local(fitted[a]), local(fitted[b])]
@@ -493,11 +494,15 @@ function assembled (marks: Marks, { normalised, conversion }: Sized, turnable: V
   const items = itemsIn(arts, joints)
   const holding = holdingArms([joints])
   const boned = bonedViews(arts, { joints, cape, items })
-  const cuts = new Map<ViewName, CutView>()
-  for (const [view, art] of arts) {
-    const front = isCaped && view === 'back' ? cuts.get('front') : undefined
-    cuts.set(view, cutView(view, art, { joints, letters, front, ...boned.get(view) as Boned }))
+  const cutWith = (fillsHollow: boolean): Map<ViewName, CutView> => {
+    const done = new Map<ViewName, CutView>()
+    for (const [view, art] of arts) {
+      const front = isCaped && view === 'back' ? done.get('front') : undefined
+      done.set(view, cutView(view, art, { joints, letters, front, fillsHollow, ...boned.get(view) as Boned }))
+    }
+    return done
   }
+  const [cuts, seenCuts] = [cutWith(true), cutWith(false)]
   refuseLost(cuts, CAPE, 'no cape was found between its corners: mark the hem corners on the cape\'s own colours, ' +
     'not on its outline or on the body, or give a back view')
   for (const arm of holding) {
@@ -530,7 +535,7 @@ function assembled (marks: Marks, { normalised, conversion }: Sized, turnable: V
   const skinViews = Object.fromEntries(VIEWS.map(view => {
     const sources = turned[view]
     if (sources !== undefined) {
-      const [flat, side] = [sources.flat, sources.side].map(name => cuts.get(name) as CutView)
+      const [flat, side] = [sources.flat, sources.side].map(name => seenCuts.get(name) as CutView)
       const made = turnedView(flat, side, { view, bones, look: { lines, apart } })
       const placed = { parts: layered(made.parts, view), joints: grounded(joints, made, view) }
       return [view, { ...placed, parts: heldTogether(placed, bones, lines) }]

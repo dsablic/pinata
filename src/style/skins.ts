@@ -92,6 +92,7 @@ const CHEST_RETURNS = 25 * Math.PI / 180
 const MOST_ARMPIT_PX = 12
 const RAISED_ARM = Math.PI / 4
 const MOST_SHOULDER_DROP_PX = 1
+const LEAST_SHARED_COLOURS = 0.8
 const NEIGHBOURS: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 
 export function snapAngle (radians: number, previous?: number): number {
@@ -291,11 +292,30 @@ function chestTurn (o: SkinnedOptions): number {
   return Math.sign(turnBetween(facingAngle(o.camera, o.yaw), facingAngle(o.camera, o.yaw + twist)))
 }
 
+function coloursOf (rows: string[], lines: Set<string>): Map<string, number> {
+  const keys = [...rows.join('')].filter(key => key !== TRANSPARENT_CHAR && !lines.has(key))
+  const shares = new Map<string, number>()
+  for (const key of keys) shares.set(key, (shares.get(key) ?? 0) + 1 / keys.length)
+  return shares
+}
+
+function isSameGarment (o: SkinnedOptions, own: ViewChoice, turned: ViewChoice): boolean {
+  const views = o.skin.views as NonNullable<Skin['views']>
+  const lines = new Set(o.skin.lines ?? [])
+  const bodies = new Set(o.skin.arms?.map(({ body }) => body))
+  return o.mannequin.parts.filter(({ b }) => bodies.has(b)).every(({ name }) => {
+    const [here, there] = [own, turned].map(({ view }) => coloursOf(views[view].parts[name]?.rows ?? [], lines))
+    const shared = [...here].reduce((sum, [key, share]) => sum + Math.min(share, there.get(key) ?? 0), 0)
+    return shared >= LEAST_SHARED_COLOURS
+  })
+}
+
 function turnedChest (o: SkinnedOptions, choice: ViewChoice): TurnedChest | undefined {
-  const turn = chestTurn(o)
-  const { sector } = viewAt(choice.sector + turn)
+  const turned = viewAt(choice.sector + chestTurn(o))
+  const { sector } = turned
   const kept = o.view?.chest?.sector === sector ? o.view.chest : undefined
-  const chest = turn === 0 ? undefined : kept ?? { sector, angles: new Map(), lengths: new Map(), anchors: new Map() }
+  const isTurned = sector !== choice.sector && isSameGarment(o, choice, turned)
+  const chest = !isTurned ? undefined : kept ?? { sector, angles: new Map(), lengths: new Map(), anchors: new Map() }
   if (o.view !== undefined) o.view.chest = chest
   return chest
 }

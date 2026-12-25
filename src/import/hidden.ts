@@ -1,7 +1,7 @@
 import type { ViewName } from '../formats/skin.ts'
 import { TRANSPARENT } from '../image.ts'
 import { counterpart } from '../style/views.ts'
-import { layerOf } from './cut.ts'
+import { layerOf, line } from './cut.ts'
 import type { Bone, Owned } from './cut.ts'
 import { isItem } from './item.ts'
 import { okLab } from './palette.ts'
@@ -10,10 +10,12 @@ import type { Point } from './points.ts'
 export type Pixels = Map<string, number>
 export type Filled = { name: string, own: Pixels, invented: Pixels }
 
+type Filling = { donors: Record<string, Pixels>, fillsHollow: boolean }
 type IsLine = (rgb: number | undefined) => boolean
 
 const LINE_LIGHTNESS = 0.05
 const LEAST_SEEN_SHARE = 0.5
+const HOLLOW_SHARE = 0.25
 const WHOLE = ['torso', 'head']
 
 export const keyOf = (x: number, y: number): string => `${x},${y}`
@@ -26,14 +28,47 @@ function disc ([cx, cy]: Point, radius: number): Point[] {
     .filter(([x, y]) => Math.hypot(x - cx, y - cy) <= radius)
 }
 
-function rowSpans (own: Pixels): Point[] {
+function spansOf (points: Point[]): Map<number, [number, number]> {
   const rows = new Map<number, [number, number]>()
-  for (const key of own.keys()) {
-    const [x, y] = pointOf(key)
+  for (const [x, y] of points) {
     const [from, to] = rows.get(y) ?? [x, x]
     rows.set(y, [Math.min(from, x), Math.max(to, x)])
   }
-  return [...rows].flatMap(([y, [from, to]]) => Array.from({ length: to - from + 1 }, (_, i): Point => [from + i, y]))
+  return rows
+}
+
+function rowSpans (points: Point[]): Point[] {
+  return [...spansOf(points)].flatMap(([y, [from, to]]) => {
+    return Array.from({ length: to - from + 1 }, (_, i): Point => [from + i, y])
+  })
+}
+
+function isHollow (points: Point[], [a, b]: [Point, Point]): boolean {
+  const spans = spansOf(points)
+  const axis = line(a, b)
+  const missed = axis.filter(([x, y]) => {
+    const [from, to] = spans.get(y) ?? [Infinity, -Infinity]
+    return x < from || x > to
+  })
+  return missed.length >= HOLLOW_SHARE * axis.length
+}
+
+function bulgeOf (points: Point[]): Point[] {
+  const rows = [...spansOf(points)].sort(([a], [b]) => a - b)
+  const reachAt = (y: number, side: 0 | 1): number => {
+    const way = side === 0 ? -1 : 1
+    const reaches = rows.flatMap(([above, spanAbove]) => above > y ? [] : rows.flatMap(([below, spanBelow]) => {
+      if (below < y) return []
+      const along = below === above ? 0 : (y - above) / (below - above)
+      return [spanAbove[side] + along * (spanBelow[side] - spanAbove[side])]
+    }))
+    return Math.round(way * Math.max(...reaches.map(x => way * x)))
+  }
+  const [top, bottom] = [rows[0][0], rows[rows.length - 1][0]]
+  return Array.from({ length: bottom - top + 1 }, (_, i) => top + i).flatMap(y => {
+    const [from, to] = [reachAt(y, 0), reachAt(y, 1)]
+    return Array.from({ length: to - from + 1 }, (_, i): Point => [from + i, y])
+  })
 }
 
 function nearestColour (own: Pixels, inside: Point[], [x, y]: Point): number {
@@ -64,7 +99,7 @@ export function lineOf (outline: number): IsLine {
 
 export function fillHidden (
   owned: Owned, colours: Pixels, bones: Bone[], view: ViewName, keys: string[], outline: number | undefined,
-  donors: Record<string, Pixels> = {}
+  { donors, fillsHollow }: Filling
 ): Filled[] {
   const isLine: IsLine = outline === undefined ? () => false : lineOf(outline)
   const above = new Map<string, number>()
@@ -100,7 +135,10 @@ export function fillHidden (
     }
     const inside = insideOf(own, isLine)
     const around = area ?? [...disc(a, width / 2), ...disc(b, width / 2)]
-    const candidates = WHOLE.includes(name) ? rowSpans(own) : around
+    const seen = [...own.keys()].map(pointOf)
+    const isOpen = fillsHollow && name === 'torso' && isHollow([...seen, ...[...invented.keys()].map(pointOf)], [a, b])
+    const body = isOpen ? bulgeOf([...seen, ...disc(a, width / 2)]) : rowSpans(seen)
+    const candidates = WHOLE.includes(name) ? body : around
     for (const at of candidates) {
       const key = keyOf(...at)
       const isFree = isItem(name) ? !own.has(key) : isCovered(key)

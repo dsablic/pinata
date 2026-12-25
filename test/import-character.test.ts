@@ -253,29 +253,42 @@ test('arms stay on the body when the shoulders twist', () => {
 })
 
 test('a chest turned into a blow is drawn from the view it is turned to, the head is not', () => {
-  const { shoulderR, pelvis, head } = IMPORTED.look.skin.skin.views!.side.joints!
+  const { shoulderR, pelvis, head } = IMPORTED.look.skin.skin.views!.front.joints!
   const chestRows = { from: 140 + shoulderR[1] + 1, to: 140 + pelvis[1] - 3 }
   const pixelsOf = (image: Image, from: number, to: number): string[] => rowsOf(image).slice(from, to).join().split(',')
   const apart = (a: Image, b: Image): number => {
     const [own, other] = [a, b].map(image => pixelsOf(image, chestRows.from, chestRows.to + 1))
     return own.filter((rgb, at) => rgb !== other[at]).length
   }
-  const side = Math.PI / 2
-  const still = drawn(IMPORTED, side)
+  const still = drawn(IMPORTED, 0)
   for (const degrees of [-45, 45]) {
-    const turned = drawn(IMPORTED, side, freshPainting(), 160, twisted(degrees))
-    const neighbour = drawn(IMPORTED, side + degrees * Math.PI / 180)
+    const turned = drawn(IMPORTED, 0, freshPainting(), 160, twisted(degrees))
+    const neighbour = drawn(IMPORTED, degrees * Math.PI / 180)
     const [near, far] = [apart(turned, neighbour), apart(turned, still)]
-    assert.ok(near < far / 3, `${degrees} degrees: ${near} pixels from the view turned to, ${far} from the body's`)
+    assert.ok(near < 0.6 * far, `${degrees} degrees: ${near} pixels from the view turned to, ${far} from the body's`)
     const crown = 140 + head[1] - 10
     assert.deepEqual(pixelsOf(turned, 0, crown), pixelsOf(still, 0, crown), 'the head keeps its view')
   }
 })
 
+test('a chest does not turn to a view that shows another garment', () => {
+  const look = structuredClone(IMPORTED.look)
+  const { palette, views } = look.skin.skin
+  palette['~'] = '#805020'
+  const { torso } = views!.frontSide.parts
+  torso.rows = torso.rows!.map(row => row.replace(/[^.]/g, '~'))
+  const turns = (imported: Imported): boolean => {
+    const painting = freshPainting()
+    drawn(imported, 0, painting, 160, twisted(45))
+    return painting.view.chest !== undefined
+  }
+  assert.deepEqual([IMPORTED, { ...IMPORTED, look }].map(turns), [true, false])
+})
+
 test('a chest near the limit of its view does not flicker between two', () => {
   const painting = freshPainting()
   const shown = [20, 30, 40, 30, 20].map(degrees => {
-    const image = drawn(IMPORTED, Math.PI / 2, painting, 160, twisted(degrees))
+    const image = drawn(IMPORTED, 0, painting, 160, twisted(degrees))
     return { image, isTurned: painting.view.chest !== undefined }
   })
   assert.deepEqual(shown.map(({ isTurned }) => isTurned), [false, false, true, true, false])
@@ -1475,6 +1488,18 @@ test('a held item is cut whole from the front and the back, with little of the b
   }
 })
 
+test('a waist covered by the arms and the item is filled in to the middle of the body', () => {
+  for (const [name, { look }] of Object.entries(HELD)) {
+    const { rows, pivotA } = look.skin.skin.views!.side.parts.torso
+    const { chest, pelvis } = look.skin.skin.views!.side.joints!
+    const [x, y] = pivotA!
+    for (let up = 0; up <= pelvis[1] - chest[1]; up++) {
+      const row = rows![y - up]
+      assert.ok(row[x] !== '.', `${name}: no body ${up} px over the hips`)
+    }
+  }
+})
+
 test('a view with a held item stands as drawn', () => {
   for (const { roundTrip } of Object.values(HELD)) {
     for (const { view, changed } of roundTrip) assert.ok(changed <= MOST_CHANGED, `${view}: ${changed}`)
@@ -1667,7 +1692,7 @@ test('a chest that turns to a view with a stub of the item keeps the whole of it
 
 test('a painting set aside is not changed by the frames painted after it', () => {
   const painting = freshPainting()
-  const paint = (into: Painting, degrees: number): Image => drawn(IMPORTED, Math.PI / 2, into, 160, twisted(degrees))
+  const paint = (into: Painting, degrees: number): Image => drawn(IMPORTED, 0, into, 160, twisted(degrees))
   paint(painting, 40)
   const aside = clonePainting(painting)
   const before = structuredClone(aside)

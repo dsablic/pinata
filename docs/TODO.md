@@ -44,9 +44,9 @@ reliably. In the roadmap's order:
    picked by the owner and built, and so are a slash for empty hands and a thrust that turns the shoulders. The
    chest of an imported character is drawn from the view it turns to. Against hand animation of the same drawing the
    walk and the cast are picked in 3 of 5 pairs, the slashes and the thrust in none of 5. Gates on timing did not
-   predict the picks, so a change of look is shown before it is built. Stepping on twos is not built. Left: a turned
-   chest for imports whose side view differs from its neighbours (they keep the square one), the side arm of the
-   imported duchess, whose hand floats in an attack, and reactions to a blow.
+   predict the picks, so a change of look is shown before it is built. Stepping on twos is not built. Imports whose
+   side view differs from its neighbours keep the square chest, and their arms stay on the shoulder in a punch.
+   Left: reactions to a blow.
 3. **[Animation benchmark](plans/2026-11-05-animation-benchmark.md), batch B:** the scorecard's computed numbers on
    both sides; a single-model judge would be a new gate fixed before its run. Runs beside 1 and 2.
 4. **Views:** import batches B and C, with view providers tried against the agent. The direction gates were missed

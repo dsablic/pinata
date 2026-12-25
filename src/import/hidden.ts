@@ -16,6 +16,7 @@ type IsLine = (rgb: number | undefined) => boolean
 const LINE_LIGHTNESS = 0.05
 const LEAST_SEEN_SHARE = 0.5
 const HOLLOW_SHARE = 0.25
+const LIMB = /^(upperArm|forearm|thigh|shin)/
 const WHOLE = ['torso', 'head']
 
 export const keyOf = (x: number, y: number): string => `${x},${y}`
@@ -113,6 +114,7 @@ export function fillHidden (
     const isEmpty = (key: string): boolean => (colours.get(key) ?? TRANSPARENT) === TRANSPARENT
     const isCovered = (key: string): boolean => !own.has(key) && (above.get(key) ?? -Infinity) > layer
     const invented: Pixels = new Map()
+    const borrowed: Pixels = new Map()
     if (other !== undefined) {
       const whole = fill(other)
       for (const [key, rgb] of [...whole.own, ...whole.invented]) {
@@ -145,17 +147,25 @@ export function fillHidden (
       if (isFree && !invented.has(key)) invented.set(key, nearestColour(own, inside, at))
     }
     const colourAt = (key: string): number | undefined => own.get(key) ?? invented.get(key)
+    const bone = line(a, b)
+    const bare = bone.filter(at => colourAt(keyOf(...at)) === undefined)
+    if (LIMB.test(name) && bare.length >= HOLLOW_SHARE * bone.length) {
+      for (const at of bare.flatMap(middle => disc(middle, width / 3))) {
+        const key = keyOf(...at)
+        if (colourAt(key) === undefined && !isEmpty(key)) borrowed.set(key, colours.get(key) as number)
+      }
+    }
     const buried = [...invented].filter(([key, rgb]) => {
       return isLine(rgb) && besideOf(key).every(next => colourAt(next) !== undefined)
     })
     for (const [key] of buried) invented.set(key, nearestColour(own, inside, pointOf(key)))
     closeEdge()
-    if (outline === undefined) return { name, own, invented }
+    if (outline === undefined) return { name, own, invented: new Map([...invented, ...borrowed]) }
     for (const key of [...own.keys(), ...invented.keys()]) {
       if (isLine(colourAt(key))) continue
       for (const next of besideOf(key)) if (isCovered(next) && !invented.has(next)) invented.set(next, outline)
     }
-    return { name, own, invented }
+    return { name, own, invented: new Map([...invented, ...borrowed]) }
   }
   const seen = (name: string): number => owned.get(name)?.size ?? 0
   return bones.map(bone => {

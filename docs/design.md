@@ -2353,6 +2353,10 @@ runs the first step alone: images of one character in, one pixel per art pixel o
   of back. It is filled out to the shape that spans the seen rows and a disc at the hips, still only under the parts
   that cover it. Without it the background shows through the waist once the arms rise. A three-quarter view is built
   from the torsos without this filling, as it would draw the invented belly where it is seen at rest.
+- An arm or leg with no pixels on a quarter of its bone gets a copy of what the art shows there, a third of its width
+  to each side. Hair that hangs over a sleeve of the same black takes the sleeve's pixels, and the hand floated in
+  front of the body in a punch. The copy lies on its original at rest, so the resting frame of a drawn view stays the
+  art; a built three-quarter view changes by a few pixels. A little of a shirt, a collar or a haft can come along.
 - A copied limb is moved to its own joint, which can put its inside on the edge of the figure. An invented pixel beside
   an empty one is drawn in the outline colour, or the far limb has an open edge once the near one moves away. Art
   without a dark outline gets no edges: its commonest edge colour is a shirt's or a leg's, not a line.

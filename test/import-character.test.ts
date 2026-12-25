@@ -12,7 +12,7 @@ import type { Image } from '../src/image.ts'
 import { importCharacter } from '../src/import/character.ts'
 import type { Imported } from '../src/import/character.ts'
 import type { Skin, SkinPart, ViewName } from '../src/formats/skin.ts'
-import { bonesOf, cutParts, nearFirst, widthsOf } from '../src/import/cut.ts'
+import { bonesOf, cutParts, line, nearFirst, widthsOf } from '../src/import/cut.ts'
 import type { Owned } from '../src/import/cut.ts'
 import { headColours, withHanging } from '../src/import/hanging.ts'
 import { figuresOf, regionsOf } from '../src/import/figures.ts'
@@ -1496,6 +1496,20 @@ test('a waist covered by the arms and the item is filled in to the middle of the
     for (let up = 0; up <= pelvis[1] - chest[1]; up++) {
       const row = rows![y - up]
       assert.ok(row[x] !== '.', `${name}: no body ${up} px over the hips`)
+    }
+  }
+})
+
+test('a limb has pixels along its whole bone in every drawn view', () => {
+  for (const [name, { look }] of Object.entries(HELD)) {
+    for (const view of ['front', 'side', 'back'] as const) {
+      const { parts } = look.skin.skin.views![view]
+      for (const limb of ['upperArmL', 'upperArmR', 'forearmL', 'forearmR']) {
+        const { rows = [], pivotA = [0, 0], pivotB = pivotA } = parts[limb]
+        const bone = line(pivotA, pivotB)
+        const bare = bone.filter(([x, y]) => (rows[y]?.[x] ?? '.') === '.').length
+        assert.ok(bare < 0.25 * bone.length, `${name} ${view} ${limb}: ${bare} of ${bone.length} px bare`)
+      }
     }
   }
 })

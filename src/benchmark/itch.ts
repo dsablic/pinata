@@ -119,7 +119,7 @@ export function uploadsOf (html: string): { id: string, name: string }[] {
   const blocks = html.split('<div class="upload">').slice(1)
   return blocks.map(block => {
     const id = /data-upload_id="(\d+)"/.exec(block)?.[1]
-    const name = /class="name">([^<]+)</.exec(block)?.[1]
+    const name = /class="name"[^>]*>([^<]+)</.exec(block)?.[1]
     if (id === undefined || name === undefined) throw new Error('an upload on the download page has no id or name')
     return { id, name }
   })

@@ -73,6 +73,22 @@ Kept outside the repository (a fetch script records each source URL and licence;
 | Scorecard | every kept dimension rated for at least four animations (idle, walk or run, jump, attack) against at least two references | measurement, not a pass/fail on Piñata |
 | Licences | every reference's source and licence recorded; none in the repository | |
 | Existing outputs | byte-identical | the benchmark adds tooling only |
+| Numbers see the damage | each number is worse on every degraded copy made for it than on its reference | a number that misses one is reported and left out of the scorecard |
+
+## The numbers
+
+Computed on whole clips at their own frame rate, right-facing. A looping clip (idle, walk, run) counts the step from its
+last frame to its first; a jump or attack does not. The change of a step is the share of drawn pixels that differ.
+
+- **Poses a second:** different pictures over the length of the clip. Damage: every second frame dropped.
+- **Held steps:** the share of steps with no pixel changed. Damage: every second frame dropped.
+- **Pop:** the largest change of a step over the median change of the steps that change anything. Damage: the wind-up
+  removed.
+- **Foot slip:** for each step, the sideways shift (up to 6 px) that best lines up the lowest four rows; the slip is
+  the mean distance of those shifts from their median, as a share of the character's height. A foot held on the
+  ground of an in-place clip moves back at a steady pace, so an uneven pace is a slip. Damage: the feet slid.
+- The cape's lag needs the cape apart from the body. The exports and the itch.io references are single pictures, so
+  it is not among these numbers.
 
 ## Batches
 
@@ -155,6 +171,67 @@ only judge for the benchmark, or to fix the threshold per judge, is a decision f
 the gate, not a reading of this result.
 
 Cost: opus $0.511, sonnet $0.220, haiku $0.018: $0.75, one run, every judge answered at the first attempt.
+
+### Batch B: the numbers
+
+`npm run benchmark -- numbers <raw folder> <pinata exports folder>`. The gate on the numbers first:
+
+| Number | Clip | Reference | Damaged | Seen |
+|---|---|---|---|---|
+| posesPerSecond | warrior-run | 12.000 | 6.000 | yes |
+| posesPerSecond | huntress-run | 12.000 | 6.000 | yes |
+| posesPerSecond | wizard-move | 12.000 | 6.000 | yes |
+| held | warrior-run | 0.000 | 0.500 | yes |
+| held | huntress-run | 0.000 | 0.500 | yes |
+| held | wizard-move | 0.000 | 0.500 | yes |
+| pop | warrior-attack1 | 1.175 | 1.029 | no |
+| pop | huntress-attack | 2.079 | 1.333 | no |
+| pop | wizard-attack | 1.035 | 1.006 | no |
+| slip | warrior-run | 0.091 | 0.085 | no |
+| slip | huntress-run | 0.067 | 0.064 | no |
+| slip | wizard-move | 0.000 | 0.015 | yes |
+
+Poses a second and held steps see every damaged copy. Pop misses all three and foot slip two of three, so by the gate
+both are left out. Cutting the wind-up takes the largest step with it (huntress) or leaves it and raises the median
+(warrior, wizard), so pop falls. The feet of a run change shape and place by more than the 6 px searched, and a wider
+search matches the other foot. The scorecard:
+
+| Clip | Frames | Seconds | Poses a second | Held steps |
+|---|---|---|---|---|
+| warrior-idle | 10 | 0.83 | 12.0 | 0.0% |
+| warrior-run | 8 | 0.67 | 12.0 | 0.0% |
+| warrior-jump | 3 | 0.25 | 12.0 | 0.0% |
+| warrior-attack1 | 7 | 0.58 | 12.0 | 0.0% |
+| huntress-idle | 10 | 0.83 | 10.8 | 10.0% |
+| huntress-run | 8 | 0.67 | 12.0 | 0.0% |
+| huntress-jump | 2 | 0.17 | 12.0 | 0.0% |
+| huntress-attack | 6 | 0.50 | 12.0 | 0.0% |
+| wizard-idle | 8 | 0.67 | 12.0 | 0.0% |
+| wizard-move | 8 | 0.67 | 12.0 | 0.0% |
+| wizard-attack | 8 | 0.67 | 12.0 | 0.0% |
+| knight-idle | 153 | 6.38 | 8.5 | 54.2% |
+| knight-walk | 26 | 1.08 | 24.0 | 0.0% |
+| knight-run | 37 | 1.54 | 24.0 | 0.0% |
+| knight-jump | 69 | 2.88 | 19.8 | 17.6% |
+| knight-attack | 93 | 3.88 | 22.5 | 6.5% |
+| wizard-idle | 153 | 6.38 | 3.5 | 71.9% |
+| wizard-walk | 28 | 1.17 | 24.0 | 0.0% |
+| wizard-run | 39 | 1.63 | 24.0 | 0.0% |
+| wizard-jump | 53 | 2.21 | 21.3 | 11.5% |
+| wizard-attack | 45 | 1.88 | 21.9 | 9.1% |
+
+How to read it:
+
+- The references carry no timing: their seconds and poses a second follow from the stated 12 frames a second, and a
+  picture the artist meant to hold cannot show in them. Held steps compare Piñata's clips with each other only.
+- A reference run is one stride of 8 pictures. Piñata's run clips hold two strides, so a stride is about 19 pictures
+  and 0.8 seconds; its walk clips hold one, of 26 and 28.
+- A reference attack is 6 to 8 pictures and ends in the follow-through. Piñata's records until body and cloth are
+  still. Up to the last picture that differs from the final one by over 10%, the attack is 38 pictures (wizard) and 83
+  (knight), or 1.6 and 3.5 seconds, the return to standing included.
+- Nearly all held steps of Piñata's jumps and of the knight's attack are that settled end. The wizard's cast also
+  holds mid-way.
+- The warrior's and the huntress's jumps are the rise alone.
 
 ### Human review, first round
 

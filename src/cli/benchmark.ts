@@ -7,17 +7,22 @@ import type { Image } from '../image.ts'
 import { formatRubricScore, isRubricKey, rubricProblems, scoreRubric, usableAnswers } from '../judge/rubric.ts'
 import { encodePng } from '../png/encode.ts'
 import {
-  ANTICIPATION, CONTROLS, degradedCopies, ENVIRONMENT, FLUIDITY, FROZEN, pinataClips, references
+  ANTICIPATION, CONTROLS, degradedCopies, ENVIRONMENT, FLUIDITY, FROZEN, pinataClips, references, wholePinataClips,
+  wholeReferences
 } from '../benchmark/library.ts'
 import type { Entry } from '../benchmark/library.ts'
 import { encodeGif } from '../benchmark/gif.ts'
 import { grid } from '../benchmark/frames.ts'
+import { numbersOf, reactions } from '../benchmark/numbers.ts'
+import type { Numbers } from '../benchmark/numbers.ts'
 import { failed, formatValidation, SEPARATOR, validate } from '../benchmark/gate.ts'
 
 const USAGE = 'usage: npm run benchmark -- build <raw folder> <pinata exports folder> <out folder>\n' +
   '       npm run benchmark -- gate <key.json> <judge answers.json>...\n' +
+  '       npm run benchmark -- numbers <raw folder> <pinata exports folder>\n' +
   'exit codes: 0 done, and for gate every dimension kept and the controls stable; 1 for gate a dimension was ' +
-  'dropped or the controls are unstable; 2 bad arguments or unreadable or invalid files'
+  'dropped or the controls are unstable, for numbers one misses the damage made for it; ' +
+  '2 bad arguments or unreadable or invalid files'
 const BACKGROUND = '#c8c8c8'
 const GIF_SCALE = 4
 const PER_ROW = 4
@@ -105,10 +110,40 @@ function gate (keyPath: string, answerPaths: string[]): number {
   return failed(result) ? 1 : 0
 }
 
+const percent = (share: number): string => `${(100 * share).toFixed(1)}%`
+const COLUMNS: { number: keyof Numbers, head: string, shown: (value: number) => string }[] = [
+  { number: 'posesPerSecond', head: 'Poses a second', shown: value => value.toFixed(1) },
+  { number: 'held', head: 'Held steps', shown: percent },
+  { number: 'pop', head: 'Pop', shown: value => value.toFixed(2) },
+  { number: 'slip', head: 'Foot slip', shown: percent }
+]
+
+function numbers (raw: string, exported: string): number {
+  const refs = wholeReferences(raw)
+  const seen = reactions(refs)
+  console.log('| Number | Clip | Reference | Damaged | Seen |\n|---|---|---|---|---|')
+  for (const { number, clip, reference, damaged, isSeen } of seen) {
+    console.log(`| ${number} | ${clip} | ${reference.toFixed(3)} | ${damaged.toFixed(3)} | ${isSeen ? 'yes' : 'no'} |`)
+  }
+  const kept = COLUMNS.filter(({ number }) => seen.every(one => one.number !== number || one.isSeen))
+  const heads = ['Clip', 'Frames', 'Seconds', ...kept.map(({ head }) => head)]
+  console.log(`\n| ${heads.join(' | ')} |\n|${'---|'.repeat(heads.length)}`)
+  for (const clip of [...refs, ...wholePinataClips(exported)]) {
+    const values = numbersOf(clip)
+    const { length } = clip.frames
+    const cells = [clip.name, length, (length / clip.fps).toFixed(2), ...kept.map(({ number, shown }) => {
+      return shown(values[number])
+    })]
+    console.log(`| ${cells.join(' | ')} |`)
+  }
+  return seen.every(({ isSeen }) => isSeen) ? 0 : 1
+}
+
 function main (argv: string[]): number {
   const [command, ...args] = argv
   if (command === 'build' && args.length === 3) return build(resolve(args[0]), resolve(args[1]), resolve(args[2]))
   if (command === 'gate' && args.length >= 2) return gate(resolve(args[0]), args.slice(1).map(p => resolve(p)))
+  if (command === 'numbers' && args.length === 2) return numbers(resolve(args[0]), resolve(args[1]))
   console.error(USAGE)
   return 2
 }

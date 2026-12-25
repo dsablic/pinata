@@ -2022,6 +2022,10 @@ Plan: [page world](plans/2026-10-31-page-world.md).
 - **GIFs** (`gif.ts`): a small encoder for what is needed: one global palette (a channel step doubles until the
   colours fit 256), LZW with table reset, looping, one delay for all frames (centiseconds, so 12 a second plays at
   12.5).
+- **Numbers** (`numbers.ts`, `benchmark numbers`): computed on whole clips at their own rate, not on the 16 frames
+  the judges see, as a hold or a pose count is lost by resampling. Every number is first run on the degraded copies
+  made for it; one that misses a copy is printed in the first table and left out of the scorecard, and the command
+  exits 1. The steps of a looping clip, told by its name, include the one from the last frame to the first.
 - **Degraded copies** (`degrade.ts`, `library.ts`), each changing one dimension and nothing else: the canvas size,
   frame count and rate are the reference's (the library refuses a copy that differs), and the duration is equal. The
   clips show frames at equal steps, so a frame held for several steps is repeated in the strip, and the questions text

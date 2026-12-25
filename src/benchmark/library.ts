@@ -28,10 +28,18 @@ export function references (raw: string): Clip[] {
   return [...sheets, ...lpc].map(clip => shown(clip))
 }
 
-export function pinataClips (exported: string): Clip[] {
+export function wholeReferences (raw: string): Clip[] {
+  return SHEETS.map(sheet => sheetClip(raw, sheet)).map(clip => cropAll(clip, commonBox([clip])))
+}
+
+export function wholePinataClips (exported: string): Clip[] {
   return PINATA_CHARACTERS.flatMap(character => {
-    return PINATA_ANIMATIONS.map(animation => shown(pinataClip(exported, character, animation)))
+    return PINATA_ANIMATIONS.map(animation => pinataClip(exported, character, animation))
   })
+}
+
+export function pinataClips (exported: string): Clip[] {
+  return wholePinataClips(exported).map(clip => shown(clip))
 }
 
 function sameShape (reference: Clip, copy: Clip): boolean {

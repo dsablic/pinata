@@ -6,7 +6,7 @@ import type { Clip } from './frames.ts'
 export type DegradedDimension = 'fluidity' | 'secondary' | 'environment' | 'anticipation'
 export type Degraded = { dimension: DegradedDimension, clip: Clip }
 
-const FEET_ROWS = 4
+export const FEET_ROWS = 4
 const MOST_SLIDE = 4
 const MOST_WIND_UP_SHARE = 0.5
 const NEEDED_FRAMES = 2
@@ -15,7 +15,7 @@ function needFrames (clip: Clip, what: string): void {
   if (clip.frames.length < NEEDED_FRAMES) throw new Error(`${clip.name}: ${what} needs at least two frames`)
 }
 
-function changed (a: Image, b: Image): number {
+export function changed (a: Image, b: Image): number {
   let [different, drawn] = [0, 0]
   for (let y = 0; y < a.height; y++) {
     for (let x = 0; x < a.width; x++) {

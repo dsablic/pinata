@@ -47,8 +47,9 @@ reliably. In the roadmap's order:
    predict the picks, so a change of look is shown before it is built. Stepping on twos is not built. Imports whose
    side view differs from its neighbours keep the square chest, and their arms stay on the shoulder in a punch.
    Three reactions to a blow (flinch, stagger, fold) are built.
-3. **[Animation benchmark](plans/2026-11-05-animation-benchmark.md), batch B:** the scorecard's computed numbers on
-   both sides; a single-model judge would be a new gate fixed before its run. Runs beside 1 and 2.
+3. **[Animation benchmark](plans/2026-11-05-animation-benchmark.md), batch B:** poses a second and held steps are
+   computed on both sides. Pop and foot slip miss the damage made for them and need another definition, and the
+   cape's lag needs the cape apart from the body. A single-model judge would be a new gate fixed before its run.
 4. **Views:** import batches B and C, with view providers tried against the agent. The direction gates were missed
    by fresh agents' characters (60% idle, 65% walk against 90% and 80%); three-quarter views carry the misses. On
    imported characters one weak judge carries them ([turned views](plans/2026-12-23-turned-views.md)), so redrawing

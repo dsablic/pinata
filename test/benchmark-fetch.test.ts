@@ -105,7 +105,8 @@ test('the licence is the License row of the information table, not a mention els
 test('uploads pair each id with the name in its own element', () => {
   const upload = (id: string | undefined, name: string | undefined): string => '<div class="upload">' +
     `<a class="button" ${id === undefined ? '' : `data-upload_id="${id}"`}>Download</a>` +
-    `<div class="upload_name">${name === undefined ? '' : `<strong class="name">${name}</strong>`}</div></div>`
+    '<div class="upload_name">' +
+    `${name === undefined ? '' : `<strong class="name" title="${name}">${name}</strong>`}</div></div>`
   assert.deepEqual(uploadsOf(`<div class="uploads">${upload('7', 'a.zip')}${upload('9', 'b.zip')}</div>`), [
     { id: '7', name: 'a.zip' }, { id: '9', name: 'b.zip' }
   ])

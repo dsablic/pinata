@@ -4,19 +4,16 @@ import type { Pose } from '../motion/pose.ts'
 import { makeCamera } from '../raster/camera.ts'
 import type { Camera } from '../raster/camera.ts'
 import { renderSkinnedLayers } from '../style/skins.ts'
-import type { DrawnPart } from '../style/skins.ts'
+import type { DrawnPart, SkinnedOptions, Steadied } from '../style/skins.ts'
 import type { Look } from '../world/render.ts'
 import type { Image } from '../image.ts'
 
 export type Sprite = { image: Image, camera: Camera, owner?: Int16Array, parts?: DrawnPart[], sector?: number }
 export type Skinned = Look & { skin: NonNullable<Look['skin']> }
 export type Painting = {
-  view: { sector?: number }
-  angles: Map<string, number>
-  lengths: Map<string, number>
+  view: NonNullable<SkinnedOptions['view']>
   order: string[]
-  anchors: Map<string, [number, number]>
-}
+} & Steadied
 export type Placed = { joints: Pose, curves: Record<string, Vec3[]>, anchor: Vec3, yaw: number }
 export type PaintOptions = {
   painter?: 'strip' | 'rotate', footprints?: boolean, feet?: readonly string[], held?: readonly Held[]
@@ -40,13 +37,20 @@ export function freshPainting (): Painting {
   return { view: {}, angles: new Map(), lengths: new Map(), order: [], anchors: new Map() }
 }
 
-export function clonePainting (painting: Painting): Painting {
+function cloneSteadied ({ angles, lengths, anchors }: Steadied): Steadied {
   return {
-    view: { ...painting.view },
-    angles: new Map(painting.angles),
-    lengths: new Map(painting.lengths),
+    angles: new Map(angles),
+    lengths: new Map(lengths),
+    anchors: new Map([...anchors].map(([name, [x, y]]): [string, [number, number]] => [name, [x, y]]))
+  }
+}
+
+export function clonePainting (painting: Painting): Painting {
+  const { chest } = painting.view
+  return {
+    view: { ...painting.view, ...(chest === undefined ? {} : { chest: { ...chest, ...cloneSteadied(chest) } }) },
     order: [...painting.order],
-    anchors: new Map([...painting.anchors].map(([name, [x, y]]): [string, [number, number]] => [name, [x, y]]))
+    ...cloneSteadied(painting)
   }
 }
 

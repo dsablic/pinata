@@ -20,10 +20,10 @@ import { camera, groundUnder } from '../src/import/fit.ts'
 import type { Guide } from '../src/import/guides.ts'
 import { validateMarks } from '../src/import/points.ts'
 import type { Marks, Point } from '../src/import/points.ts'
-import { add, sub } from '../src/math/vec.ts'
+import { add, length, sub } from '../src/math/vec.ts'
 import type { Vec3 } from '../src/math/vec.ts'
 import type { MotionStyle } from '../src/mocap/style.ts'
-import { freshPainting, paintSprite, spriteBox } from '../src/page/sprite.ts'
+import { clonePainting, freshPainting, paintSprite, spriteBox } from '../src/page/sprite.ts'
 import type { Painting } from '../src/page/sprite.ts'
 import { encodePng } from '../src/png/encode.ts'
 import { soleDrop } from '../src/style/feet.ts'
@@ -238,7 +238,7 @@ function looseShare (image: Image): number {
 function twisted (degrees: number): typeof still {
   const { chest } = IMPORTED.look.skin.mannequin.joints
   const angle = degrees * Math.PI / 180
-  return (joint, at) => /^(shoulder|elbow|wrist|hand)/.test(joint)
+  return (joint, at) => /^(shoulder|elbow|wrist|hand|item)/.test(joint)
     ? add(chest, turnToWorld(sub(at, chest), angle))
     : at
 }
@@ -249,6 +249,65 @@ test('arms stay on the body when the shoulders twist', () => {
       const share = looseShare(drawn(IMPORTED, yaw, freshPainting(), 160, twisted(degrees)))
       assert.ok(share <= looseShare(drawn(IMPORTED, yaw)) + 0.01, `${degrees} degrees at ${yaw}: ${share} loose`)
     }
+  }
+})
+
+test('a chest turned into a blow is drawn from the view it is turned to, the head is not', () => {
+  const { shoulderR, pelvis, head } = IMPORTED.look.skin.skin.views!.side.joints!
+  const chestRows = { from: 140 + shoulderR[1] + 1, to: 140 + pelvis[1] - 3 }
+  const pixelsOf = (image: Image, from: number, to: number): string[] => rowsOf(image).slice(from, to).join().split(',')
+  const apart = (a: Image, b: Image): number => {
+    const [own, other] = [a, b].map(image => pixelsOf(image, chestRows.from, chestRows.to + 1))
+    return own.filter((rgb, at) => rgb !== other[at]).length
+  }
+  const side = Math.PI / 2
+  const still = drawn(IMPORTED, side)
+  for (const degrees of [-45, 45]) {
+    const turned = drawn(IMPORTED, side, freshPainting(), 160, twisted(degrees))
+    const neighbour = drawn(IMPORTED, side + degrees * Math.PI / 180)
+    const [near, far] = [apart(turned, neighbour), apart(turned, still)]
+    assert.ok(near < far / 3, `${degrees} degrees: ${near} pixels from the view turned to, ${far} from the body's`)
+    const crown = 140 + head[1] - 10
+    assert.deepEqual(pixelsOf(turned, 0, crown), pixelsOf(still, 0, crown), 'the head keeps its view')
+  }
+})
+
+test('a chest near the limit of its view does not flicker between two', () => {
+  const painting = freshPainting()
+  const shown = [20, 30, 40, 30, 20].map(degrees => {
+    const image = drawn(IMPORTED, Math.PI / 2, painting, 160, twisted(degrees))
+    return { image, isTurned: painting.view.chest !== undefined }
+  })
+  assert.deepEqual(shown.map(({ isTurned }) => isTurned), [false, false, true, true, false])
+})
+
+function enclosed (image: Image): number {
+  const outside = new Set([0])
+  for (const at of outside) {
+    const [x, y] = [at % image.width, Math.floor(at / image.width)]
+    for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+      const inside = nx >= 0 && ny >= 0 && nx < image.width && ny < image.height
+      if (inside && getPixel(image, nx, ny) === TRANSPARENT) outside.add(ny * image.width + nx)
+    }
+  }
+  const empty = Array.from({ length: image.width * image.height }, (_, at) => at)
+    .filter(at => getPixel(image, at % image.width, Math.floor(at / image.width)) === TRANSPARENT)
+  return empty.length - outside.size
+}
+
+const raisedAside = (degrees: number): typeof still => (joint, at) => {
+  const { shoulderR } = IMPORTED.look.skin.mannequin.joints
+  if (!['elbowR', 'wristR', 'handR'].includes(joint)) return at
+  const [x, y, z] = sub(at, shoulderR)
+  const [cos, sin] = [Math.cos(degrees * Math.PI / 180), Math.sin(degrees * Math.PI / 180)]
+  return add(shoulderR, [x * cos + y * sin, y * cos - x * sin, z])
+}
+
+test('an arm raised aside leaves no hole in the armpit', () => {
+  const rest = enclosed(drawn(IMPORTED, 0))
+  for (let degrees = 60; degrees <= 110; degrees += 10) {
+    const holes = enclosed(drawn(IMPORTED, 0, freshPainting(), 160, raisedAside(degrees)))
+    assert.ok(holes <= rest, `${degrees} degrees: ${holes} enclosed pixels, ${rest} at rest`)
   }
 })
 
@@ -1569,6 +1628,52 @@ function itemSeen (name: keyof typeof HELD, yaw: number): Seen {
   })
   return seen as Seen
 }
+
+test('a chest that turns to a view with a stub of the item keeps the whole of it', () => {
+  inFolder(marksOf(HOLDING.knight), HOLDING.knight, dir => {
+    importedInto(dir, 'points.json', 'held')
+    const { member } = subjectFor(join(dir, 'held'))
+    const look = structuredClone(HELD.knight.look)
+    const { itemR } = look.skin.skin.views!.back.parts
+    const [gripX, gripY] = itemR.pivotA!
+    itemR.rows = itemR.rows!.map((row, y) => [...row].map((key, x) => {
+      return Math.hypot(x - gripX, y - gripY) <= 3 ? key : '.'
+    }).join(''))
+    const options = { footprints: true, ...rolesOf(member.mannequin, member.rig) }
+    const box = { ...camera, width: 160, height: 160, baseline: 140 }
+    const { shoulderR, handR } = look.skin.mannequin.joints
+    const thrust = (joint: string, at: Vec3): Vec3 => {
+      if (!/^(elbow|wrist|hand|item).*R$/.test(joint)) return at
+      const beyond = joint.startsWith('item') ? length(sub(at, handR)) * (joint === 'itemEndR' ? -1 : 1) : 0
+      return add(shoulderR, [0, 0, beyond + length(sub(joint.startsWith('item') ? handR : at, shoulderR))])
+    }
+    const itemAt = (yaw: number, painting: Painting, degrees: number): number => {
+      const joints = Object.fromEntries(Object.entries(look.skin.mannequin.joints).map(([joint, at]) => {
+        return [joint, turnToWorld(twisted(degrees)(joint, thrust(joint, at)), yaw)]
+      }))
+      const { parts = [] } = paintSprite(look, painting, box, { joints, curves: {}, anchor: [0, 0, 0], yaw }, options)
+      return parts.find(part => part.name === 'itemR')?.footprint?.length ?? 0
+    }
+    for (const [sector, way] of [[3, 1], [5, -1]]) {
+      const yaw = sector * Math.PI / 4
+      const turned = freshPainting()
+      itemAt(yaw, turned, way * 40)
+      const [still, now] = [itemAt(yaw, freshPainting(), way * 30), itemAt(yaw, turned, way * 30)]
+      assert.ok(turned.view.chest !== undefined, 'the chest stays turned')
+      assert.ok(now >= 0.6 * still, `sector ${sector}: ${now} px of the item, ${still} unturned`)
+    }
+  })
+})
+
+test('a painting set aside is not changed by the frames painted after it', () => {
+  const painting = freshPainting()
+  const paint = (into: Painting, degrees: number): Image => drawn(IMPORTED, Math.PI / 2, into, 160, twisted(degrees))
+  paint(painting, 40)
+  const aside = clonePainting(painting)
+  const before = structuredClone(aside)
+  for (const degrees of [50, 60, 70]) paint(painting, degrees)
+  assert.deepEqual(aside, before)
+})
 
 test('an item drawn from another view has no hole where the fist held it', () => {
   const { item } = itemSeen('dwarf', Math.PI / 2)

@@ -1,4 +1,5 @@
 import { armsOf } from '../formats/rig.ts'
+import type { Rig } from '../formats/rig.ts'
 import type { Arm } from '../formats/limbs.ts'
 import { axisAngle, between, interpolate, multiply } from '../math/matrix.ts'
 import type { Matrix } from '../math/matrix.ts'
@@ -12,15 +13,26 @@ import { spanKey } from './span.ts'
 import type { BodyFrame, RetargetOptions } from './retarget.ts'
 
 type Reach = { upper: Vec3, fore: Vec3 }
-type Key = { at: number, lean: number, arms: 'base' | 'draw' | 'strike' }
+type Key = { at: number, lean: number, twist: number, arms: 'base' | 'draw' | 'strike' }
+type Turn = { back: number, ahead: number }
 type Gesture = { draw: Reach, strike: Reach }
 type Plan = Gesture & { keys: Key[], arms: (arms: Arm[]) => Arm[], point?: Vec3, holdsFeet?: boolean }
 
 const DEGREES = Math.PI / 180
 const CAST_SECONDS = [0.35, 0.45, 0.6, 0.95, 1.5]
 const THRUST_SECONDS = [0.5, 0.6, 0.725, 1, 1.45]
+const SLASH_SECONDS = [0.3, 0.42, 0.54, 0.8, 1.15]
+const SHOULDER_TURN: Turn = { back: -20, ahead: 50 }
+const NO_TURN: Turn = { back: 0, ahead: 0 }
 const STRIKE: Reach = { upper: [-0.12, 0.15, 1], fore: [-0.12, 0.2, 1] }
 const PLANS: Partial<Record<AttackKind, Plan>> = {
+  swing: {
+    keys: keysAt(SLASH_SECONDS, SHOULDER_TURN),
+    draw: { upper: [0.6, 0.6, -0.55], fore: [0.3, 1, -0.35] },
+    strike: { upper: [-0.4, -0.25, 1], fore: [-0.75, -0.1, 0.8] },
+    arms: arms => [weaponArm(arms)],
+    holdsFeet: true
+  },
   cast: {
     keys: keysAt(CAST_SECONDS),
     draw: { upper: [0.35, -0.55, -0.75], fore: [0.1, 0.85, 0.5] },
@@ -28,7 +40,7 @@ const PLANS: Partial<Record<AttackKind, Plan>> = {
     arms: arms => arms
   },
   thrust: {
-    keys: keysAt(THRUST_SECONDS),
+    keys: keysAt(THRUST_SECONDS, SHOULDER_TURN),
     draw: { upper: [0.2, -0.6, -0.75], fore: [0, 0.1, 1] },
     strike: STRIKE,
     arms: arms => [weaponArm(arms)],
@@ -37,14 +49,14 @@ const PLANS: Partial<Record<AttackKind, Plan>> = {
   }
 }
 
-function keysAt ([drawn, loosed, struck, settled, ended]: number[]): Key[] {
+function keysAt ([drawn, loosed, struck, settled, ended]: number[], { back, ahead } = NO_TURN): Key[] {
   return [
-    { at: 0, lean: 0, arms: 'base' },
-    { at: drawn, lean: -8, arms: 'draw' },
-    { at: loosed, lean: -8, arms: 'draw' },
-    { at: struck, lean: 10, arms: 'strike' },
-    { at: settled, lean: 10, arms: 'strike' },
-    { at: ended, lean: 0, arms: 'base' }
+    { at: 0, lean: 0, twist: 0, arms: 'base' },
+    { at: drawn, lean: -8, twist: back, arms: 'draw' },
+    { at: loosed, lean: -8, twist: back, arms: 'draw' },
+    { at: struck, lean: 10, twist: ahead, arms: 'strike' },
+    { at: settled, lean: 10, twist: ahead, arms: 'strike' },
+    { at: ended, lean: 0, twist: 0, arms: 'base' }
   ]
 }
 
@@ -80,8 +92,8 @@ function posed (base: BodyFrame, key: Key, turns: Record<string, Matrix>): Recor
   return rotations
 }
 
-function leaned (rotations: Record<string, Matrix>, joints: string[], degrees: number): Record<string, Matrix> {
-  const tilt = axisAngle([1, 0, 0], degrees * DEGREES)
+function leaned (rotations: Record<string, Matrix>, joints: string[], { lean, twist }: Key): Record<string, Matrix> {
+  const tilt = multiply(axisAngle([1, 0, 0], lean * DEGREES), axisAngle([0, 1, 0], twist * DEGREES))
   const out = { ...rotations }
   for (const joint of joints) if (out[joint] !== undefined) out[joint] = multiply(tilt, out[joint])
   return out
@@ -93,12 +105,16 @@ function frameAt (seconds: number, base: BodyFrame, keys: Array<Key & { turns: R
   const next = after < 0 ? keys.length - 1 : Math.max(1, after)
   const [a, b] = [keys[next - 1], keys[next]]
   const u = smoothstep((seconds - a.at) / (b.at - a.at))
-  const from = leaned(posed(base, a, a.turns), torso, a.lean)
-  const to = leaned(posed(base, b, b.turns), torso, b.lean)
+  const from = leaned(posed(base, a, a.turns), torso, a)
+  const to = leaned(posed(base, b, b.turns), torso, b)
   const rotations = Object.fromEntries(Object.keys(base.rotations).map(joint => {
     return [joint, interpolate(from[joint], to[joint], u)]
   }))
   return { ...base, rotations }
+}
+
+export function swingsNothing (rig: Rig, attack: AttackKind): boolean {
+  return attack === 'swing' && armsOf(rig).every(arm => (arm.carried?.length ?? 0) === 0)
 }
 
 export function composedAttack (
@@ -115,7 +131,10 @@ export function composedAttack (
       return [armTurns(arm, plan[pose], options), pointed(arm, plan.point, options)]
     }))
   }
-  const keys = plan.keys.map(key => ({ ...key, turns: turnsOf(key.arms === 'draw' ? 'draw' : 'strike') }))
+  const toward = arms[0].side === 'left' ? -1 : 1
+  const keys = plan.keys.map(key => {
+    return { ...key, twist: toward * key.twist, turns: turnsOf(key.arms === 'draw' ? 'draw' : 'strike') }
+  })
   const chest = Object.entries(options.map.turn).find(([joint]) => options.map.span?.[joint] !== undefined)?.[0]
   const torso = chest === undefined ? [] : [chest, spanKey(chest)]
   const count = Math.round(keys[keys.length - 1].at * idle.fps) + 1

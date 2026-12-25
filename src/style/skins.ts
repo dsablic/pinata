@@ -10,7 +10,7 @@ import type { Camera } from '../raster/camera.ts'
 import type { Pose } from '../motion/pose.ts'
 import { cleanRotation, toGrid } from './rotsprite.ts'
 import {
-  chooseView, counterpart, facingAngle, fitted, fittedAsDrawn, gripFilled, mirrored, mirroredAsDrawn, spanOf
+  chooseView, viewAt, counterpart, facingAngle, fitted, fittedAsDrawn, gripFilled, mirrored, mirroredAsDrawn, spanOf
 } from './views.ts'
 import { VIEW_BY_SECTOR } from './views.ts'
 import type { ViewChoice } from './views.ts'
@@ -37,9 +37,12 @@ export type SkinnedOptions = {
   painter?: 'strip'
   order?: string[]
   yaw?: number
-  view?: { sector?: number, held?: Record<string, HeldLook> }
+  view?: { sector?: number, chest?: TurnedChest, held?: Record<string, HeldLook> }
   held?: readonly Held[]
 }
+
+export type Steadied = Required<Pick<SkinnedOptions, 'angles' | 'lengths' | 'anchors'>>
+type TurnedChest = Steadied & { sector: number }
 
 export type HeldLook = Pick<ViewChoice, 'view' | 'mirror'>
 
@@ -84,6 +87,11 @@ const BODY_VIEW_SLACK = 0.4
 const HELD_VIEW_SLACK = 0.5
 const SECTOR_ANGLE = Math.PI / 4
 const REST_YAW = Math.PI / 2
+const CHEST_TURNS = 34 * Math.PI / 180
+const CHEST_RETURNS = 25 * Math.PI / 180
+const MOST_ARMPIT_PX = 12
+const RAISED_ARM = Math.PI / 4
+const MOST_SHOULDER_DROP_PX = 1
 const NEIGHBOURS: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 
 export function snapAngle (radians: number, previous?: number): number {
@@ -260,8 +268,56 @@ function soleUnder (p: Placement): number {
   return grid.findLastIndex(row => row.some(key => key !== TRANSPARENT_CHAR)) - pivot[1]
 }
 
+function levelYaw (from: Vec3, to: Vec3): number {
+  return Math.atan2(from[2] - to[2], to[0] - from[0])
+}
+
+function upperBody (o: SkinnedOptions): Set<string> {
+  const arms = o.skin.arms ?? []
+  const joints = new Set(arms.flatMap(({ root, carries }) => [root, ...carries]))
+  const bodies = new Set(arms.map(({ body }) => body))
+  const own = o.mannequin.parts.filter(({ a, b }) => joints.has(a) || joints.has(b) || bodies.has(b))
+  return new Set(own.map(({ name }) => name))
+}
+
+function chestTurn (o: SkinnedOptions): number {
+  const root = o.skin.arms?.find(({ root }) => o.mannequin.joints[counterpart(root)] !== undefined)?.root
+  if (root === undefined || counterpart(root) === root || o.yaw === undefined) return 0
+  const [still, now] = [o.mannequin.joints, { ...o.mannequin.joints, ...o.pose }].map(joints => {
+    return levelYaw(joints[counterpart(root)], joints[root])
+  })
+  const twist = turnBetween(o.yaw + still, now)
+  if (Math.abs(twist) <= (o.view?.chest === undefined ? CHEST_TURNS : CHEST_RETURNS)) return 0
+  return Math.sign(turnBetween(facingAngle(o.camera, o.yaw), facingAngle(o.camera, o.yaw + twist)))
+}
+
+function turnedChest (o: SkinnedOptions, choice: ViewChoice): TurnedChest | undefined {
+  const turn = chestTurn(o)
+  const { sector } = viewAt(choice.sector + turn)
+  const kept = o.view?.chest?.sector === sector ? o.view.chest : undefined
+  const chest = turn === 0 ? undefined : kept ?? { sector, angles: new Map(), lengths: new Map(), anchors: new Map() }
+  if (o.view !== undefined) o.view.chest = chest
+  return chest
+}
+
 function drawnPlacements (o: SkinnedOptions): Placement[] {
   const choice = chosenView(o) as ViewChoice
+  const chest = turnedChest(o, choice)
+  const upper = upperBody(o)
+  const found = chest === undefined
+    ? drawnIn(o, choice, () => true)
+    : [
+        ...drawnIn(o, choice, name => !upper.has(name)),
+        ...drawnIn({ ...o, ...chest }, viewAt(chest.sector), name => upper.has(name), choice)
+      ]
+  const ordered = drawOrder(found.map(p => ({ ...p, layer: p.layer ?? 0 })), o.order)
+  o.order?.splice(0, o.order.length, ...ordered.map(p => p.name))
+  return ordered
+}
+
+function drawnIn (
+  o: SkinnedOptions, choice: ViewChoice, isWanted: (name: string) => boolean, body?: ViewChoice
+): Placement[] {
   const { parts, joints } = (o.skin.views as NonNullable<Skin['views']>)[choice.view]
   const yaw = restYaw(o, choice)
   const origin = project(o.camera, [0, 0, 0])
@@ -279,14 +335,16 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
     const still = project(o.camera, turnToWorld(o.mannequin.joints[joint], yaw))
     return { x: now.x - still.x, y: now.y - still.y, depth: now.depth - still.depth }
   }
-  const heldBack = (joint: string): number => {
+  const heldBack = (joint: string): [number, number] => {
     const arm = o.skin.arms?.find(({ root, carries }) => root === joint || carries.includes(joint))
-    if (arm === undefined) return 0
+    if (arm === undefined) return [0, 0]
     const middle = artOf(arm.body)[0]
     const [own, other] = [arm.root, counterpart(arm.root)].map(root => artOf(root)[0] - middle)
     const breadth = Math.max(Math.abs(own), Math.abs(other))
-    const at = own + movedOf(arm.root).x - movedOf(arm.body).x
-    return Math.max(-breadth, Math.min(breadth, at)) - at
+    const [root, body] = [movedOf(arm.root), movedOf(arm.body)]
+    const at = own + root.x - body.x
+    const drop = body !== undefined ? Math.min(0, MOST_SHOULDER_DROP_PX - (root.y - body.y)) : 0
+    return [Math.max(-breadth, Math.min(breadth, at)) - at, drop]
   }
   const levelFrom = (body: string, joint: string): number => {
     const { forward } = o.camera
@@ -339,7 +397,8 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
     const art = artOf(joint)
     const now = project(o.camera, jointOf(o.mannequin, o.pose, joint))
     const free = movedOf(joint)
-    const moved: [number, number] = [free.x + heldBack(joint), free.y]
+    const [aside, up] = heldBack(joint)
+    const moved: [number, number] = [free.x + aside, free.y + up]
     const middle = { x: moved[0] + 0.5, y: moved[1] + 0.5, depth: now.depth }
     const [dx, dy] = steadyAnchor(middle, o.anchors, joint)
     const pixel: [number, number] = [Math.floor(origin.x) + art[0] + dx, Math.floor(origin.y) + art[1] + dy]
@@ -387,6 +446,17 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
       shown: Math.hypot(end[0] - start[0], end[1] - start[1])
     }
   }
+  const layerIn = (name: string, seen: ViewChoice | undefined): number | undefined => {
+    if (seen === undefined) return undefined
+    const own = (o.skin.views as NonNullable<Skin['views']>)[seen.view].parts
+    return (own[seen.mirror ? counterpart(name) : name] ?? own[name])?.layer
+  }
+  const heldInBody = (name: string, seen: ViewChoice): HeldLook | undefined => {
+    if (o.held?.some(({ parts: own }) => own.includes(name)) !== true) return undefined
+    const look = heldLook(o, name, seen) ?? seen
+    const sprite = (o.skin.views as NonNullable<Skin['views']>)[look.view].parts[name]
+    return sprite?.rows === undefined || sprite.hidden === true ? heldLook(o, name, choice) : look
+  }
   const placedOf = (part: Part): Placement | undefined => {
     const drawn = parts[choice.mirror ? counterpart(part.name) : part.name] ?? parts[part.name]
     if (drawn === undefined || drawn.hidden === true) return undefined
@@ -409,8 +479,8 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
         hang: { shifts: hangingOf(part, curve), span: pivotB[1] - pivotA[1] }
       }
     }
-    const look = heldLook(o, part.name, choice)
-    if (look !== undefined) return heldPlacement(part, look, drawn.layer ?? 0, a)
+    const look = body === undefined ? heldLook(o, part.name, choice) : heldInBody(part.name, body)
+    if (look !== undefined) return heldPlacement(part, look, layerIn(part.name, body) ?? drawn.layer ?? 0, a)
     const rest = [b.art[0] - a.art[0], b.art[1] - a.art[1]]
     const now = [rest[0] + b.moved[0] - a.moved[0], rest[1] + b.moved[1] - a.moved[1]]
     const restLength = Math.hypot(...rest)
@@ -450,7 +520,7 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
     const { x, y } = movedOf(joint)
     return Math.hypot(x, y) < RESTING_PX
   })
-  const feet = isResting ? [] : o.mannequin.parts.filter(({ name }) => o.feet?.includes(name))
+  const feet = isResting ? [] : o.mannequin.parts.filter(({ name }) => isWanted(name) && o.feet?.includes(name))
   const shifts = feet.flatMap((part): [string, number][] => {
     const foot = placedOf(part)
     if (foot === undefined) return []
@@ -466,10 +536,7 @@ function drawnPlacements (o: SkinnedOptions): Placement[] {
     return [[part.a, shift], [part.b, shift]]
   })
   for (const [joint, shift] of shifts) drops.set(joint, Math.min(shift, drops.get(joint) ?? shift))
-  const found = o.mannequin.parts.map(placedOf).filter(placed => placed !== undefined)
-  const ordered = drawOrder(found.map(p => ({ ...p, layer: p.layer ?? 0 })), o.order)
-  o.order?.splice(0, o.order.length, ...ordered.map(p => p.name))
-  return ordered
+  return o.mannequin.parts.filter(({ name }) => isWanted(name)).map(placedOf).filter(placed => placed !== undefined)
 }
 
 function stripPlacements (o: SkinnedOptions): Placement[] {
@@ -702,6 +769,55 @@ function trimSpurs (img: Image, { owner, footprints }: Ink, { lines, line, place
       if (getPixel(img, x + dx, y + dy) !== TRANSPARENT) setPixel(img, x + dx, y + dy, line)
     }
   }
+}
+
+function closeArmpits (img: Image, { owner }: Ink, { lines, line, placed }: Limbs, arms: Arm[]): void {
+  const isUpperArm = ({ joints }: Placement): boolean => arms.some(({ root }) => root === joints[0])
+  const isChest = ({ joints }: Placement): boolean => arms.some(({ body }) => body === joints[1])
+  const isRaised = placed.map(p => isUpperArm(p) && Math.abs(turnBetween(0, p.angle)) >= RAISED_ARM - SNAP)
+  if (!isRaised.includes(true)) return
+  const beside = (at: number): number[] => {
+    const [x, y] = [at % img.width, Math.floor(at / img.width)]
+    return NEIGHBOURS.map(([dx, dy]) => [x + dx, y + dy])
+      .filter(([nx, ny]) => nx >= 0 && ny >= 0 && nx < img.width && ny < img.height)
+      .map(([nx, ny]) => ny * img.width + nx)
+  }
+  const starts = [...owner.keys()].filter(at => owner[at] >= 0 && isRaised[owner[at]]).flatMap(beside)
+  for (const start of new Set(starts)) {
+    if (owner[start] >= 0) continue
+    const hole = new Set([start])
+    const edge: number[] = []
+    for (const spot of hole) {
+      if (hole.size > MOST_ARMPIT_PX) break
+      for (const next of beside(spot)) if (owner[next] < 0) hole.add(next); else edge.push(next)
+    }
+    const owners = [...new Set(edge.map(spot => owner[spot]))]
+    const chest = owners.find(own => isChest(placed[own]))
+    const isArmpit = owners.every(own => isUpperArm(placed[own]) || isChest(placed[own]))
+    if (hole.size > MOST_ARMPIT_PX || chest === undefined || !isArmpit) continue
+    const isCloth = (spot: number): boolean => owner[spot] === chest && !lines.has(colourAt(img, spot))
+    const cloth = nearestOf(owner, img.width, start, isCloth)
+    const colour = cloth === undefined ? line : colourAt(img, cloth)
+    for (const spot of hole) {
+      setPixel(img, spot % img.width, Math.floor(spot / img.width), colour)
+      owner[spot] = chest
+    }
+  }
+}
+
+function nearestOf (
+  owner: Int16Array, width: number, from: number, isMeant: (at: number) => boolean
+): number | undefined {
+  const away = (at: number): number => {
+    return (at % width - from % width) ** 2 + (Math.floor(at / width) - Math.floor(from / width)) ** 2
+  }
+  return [...owner.keys()].filter(isMeant).reduce<number | undefined>((best, at) => {
+    return best === undefined || away(at) < away(best) ? at : best
+  }, undefined)
+}
+
+function colourAt (img: Image, at: number): number {
+  return getPixel(img, at % img.width, Math.floor(at / img.width))
 }
 
 function closeLimbs (img: Image, ink: Ink, { lines, line, placed }: Limbs): void {
@@ -952,6 +1068,7 @@ export function renderSkinnedLayers (options: SkinnedOptions): Layers {
   if (ink !== undefined && limbs !== undefined) {
     closeLimbs(img, ink, limbs)
     trimSpurs(img, ink, limbs)
+    closeArmpits(img, ink, limbs, options.skin.arms ?? [])
   }
   if (ink !== undefined && !asDrawn) innerLines(img, placed, ink)
   if (!asDrawn) drawOutline(img, [...colours.values()].reduce((a, b) => luminance(b) < luminance(a) ? b : a))

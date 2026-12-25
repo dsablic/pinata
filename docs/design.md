@@ -916,6 +916,12 @@ Plan: [page world](plans/2026-10-31-page-world.md).
   (to 0.95 s) and back to the idle (1.5 s). A cast with a gesture of its own, one hand gathering high while the other
   opens low, was not preferred by the owner. A thrust moves the arm that carries something (else the right) and points
   what it holds ahead: at its carried angle a sword pointed at the sky. Its keys are at 0.5, 0.6, 0.725, 1 and 1.45 s.
+  In the draw the chest turns 20 degrees away and in the strike 50 degrees into the blow, or the arm stays drawn on
+  the body.
+- A `swing` with nothing in the hands is composed too, as a slash: the captured chop holds a weapon, and without one
+  it is a bent body with both arms across the chest. One arm is raised behind the head and cuts across in front with
+  the thrust's turn of the chest, the other hangs, and the feet hold. Its keys are at 0.3, 0.42, 0.54, 0.8 and 1.15 s.
+  The owner picked it over the chop in 6 of 6 blind pairs, and the thrust with the turn in 4 of 4.
 - The captured punch is a run of alternating jabs. `phasedPunch` (`phases.ts`) keeps one: the jab whose wrist moves
   fastest between its furthest point back and its furthest point ahead, in either arm. It is timed in phases: wind-up
   0.34 s, held draw 0.09 s, strike 0.13 s, held blow 0.21 s, recovery 0.34 s. The wind-up blends from the take's first
@@ -934,11 +940,12 @@ Plan: [page world](plans/2026-10-31-page-world.md).
 - A swing keeps the capture's own timing and steps. Timed in phases like the punch, with the item snapping forward at
   the blow and the feet held, it met its measured gates and the owner preferred the capture in every pair where they
   saw a difference.
-- A take that `holdsFeet` (the punch and the thrust) keeps a foot that touches the ground where it is, unless the leg
-  cannot reach it, and the leg follows by IK: the captured boxer steps between jabs. A foot caught on its heel or toe,
-  as in an attack begun in a walk, turns about that end until it stands flat. The foot's target still follows the
-  take, so it is let go from the right place, and the body keeps the way it faces when the take begins, as a turn over
-  held feet twists the legs. The swing keeps its feet free: holding them takes away the captured step into the blow.
+- A take that `holdsFeet` (the punch, the thrust and the slash) keeps a foot that touches the ground where it is,
+  unless the leg cannot reach it, and the leg follows by IK: the captured boxer steps between jabs. A foot caught on
+  its heel or toe, as in an attack begun in a walk, turns about that end until it stands flat. The foot's target still
+  follows the take, so it is let go from the right place, and the body keeps the way it faces when the take begins, as
+  a turn over held feet twists the legs. The swing keeps its feet free: holding them takes away the captured step into
+  the blow.
 - One arm swings: the right one if it holds something, else the left, with the take mirrored, as the captured chop is
   led by the right hand. What the other hand holds keeps its angle.
 - A jump takes about 1.1 s from command to the end of its landing (the crouch at most 0.5 s, against the dip's
@@ -2359,6 +2366,16 @@ runs the first step alone: images of one character in, one pixel per art pixel o
   whenever the box has an odd width.
 - A shoulder never goes further from the chest than the art's own shoulders do, and the arm moves with it. Art often
   shows the body already half turned, so the rig's twist on top of it took the arm off the body in a punch.
+- A chest that twists 34 degrees or more from the body is drawn, with its arms, from the neighbouring view it is
+  turned to, until the twist falls under 25; the head and the legs keep the body's view. The art does not turn, so a
+  shoulder turned into a blow started the arm from the middle of a chest seen square on, with the corner of the
+  shoulder left bare. The turned chest keeps its own steadied angles, lengths and joints, as they are measured from
+  another view. Idles, walks and runs of the imported characters do not reach the limit.
+- In a turned chest a drawn shoulder goes at most 1 px below its place in the art.
+- An item held by a turned chest keeps the drawing and the layer it has in the body's view: the neighbouring view may
+  show a blade end-on or behind the body, and the weapon would vanish in the middle of the blow.
+- A hole of up to 12 px between the chest and an upper arm raised 45 degrees or more from its rest is an armpit and is
+  filled with the nearest colour of the chest. Under a hanging arm such a gap is the art's own.
 - An arm drawn over the body goes under it once it has moved away from the viewer and lies beyond the chest (a punch
   seen from behind), and one drawn under it comes over in the opposite case. It takes 5 cm to cross and 2 cm to return,
   so an arm near the limit does not flicker.

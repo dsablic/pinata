@@ -24,7 +24,11 @@ export function chooseView (facing: number, previous?: number): ViewChoice {
     const off = Math.atan2(Math.sin(facing - previous * SECTOR), Math.cos(facing - previous * SECTOR))
     if (Math.abs(off) <= SECTOR / 2 + HYSTERESIS) sector = previous
   }
-  if (sector === -4) sector = 4
+  return viewAt(sector)
+}
+
+export function viewAt (turned: number): ViewChoice {
+  const sector = turned <= -4 ? turned + 8 : turned > 4 ? turned - 8 : turned
   return { view: VIEW_BY_SECTOR[Math.abs(sector)], mirror: sector < 0, sector }
 }
 

@@ -242,7 +242,7 @@ test('an arm with a joint beyond the hand swings what it holds', () => {
 })
 
 type Step = { feet: Vec3[], pitches: number[] }
-const HOLDING = [['rogue', 'punch'], ['dwarf', 'thrust'], ['knight', 'thrust']] as const
+const HOLDING = [['rogue', 'punch'], ['rogue', 'swing'], ['dwarf', 'thrust'], ['knight', 'thrust']] as const
 
 function stepsThrough (name: string, attack: AttackKind, speed: number, before: number, heading = EAST): Step[] {
   const database = buildDatabase(loadClips(), retargetOptions(name), attack)
@@ -271,6 +271,17 @@ function levelOf ({ rest }: RetargetOptions, side: string): [number, number] {
 function farthest (feet: Vec3[], from: Vec3[]): number {
   return Math.max(...feet.map((at, k) => length(sub(at, from[k]))))
 }
+
+test('empty hands slash with one arm that ends ahead of the body, the other at rest', () => {
+  const poses = attackPoses('rogue', 'swing')
+  const from = (joint: string): Vec3[] => poses.map(pose => sub(pose[joint], pose.chest))
+  const travel = (path: Vec3[]): number => Math.max(...path.map(at => length(sub(at, path[0]))))
+  assert.ok(travel(from('wristL')) < 0.5 * travel(from('wristR')), 'the other arm hangs')
+  const highest = Math.max(...poses.map(pose => pose.wristR[1] - pose.shoulderR[1]))
+  assert.ok(highest > 0, 'the fist is raised over the shoulder')
+  const struck = poses.reduce((best, pose) => pose.wristR[2] > best.wristR[2] ? pose : best)
+  assert.ok(struck.shoulderR[2] > struck.shoulderL[2] + 0.1, 'the shoulder turns into the blow')
+})
 
 test('the feet hold where they stand through a punch and a thrust, and stay free in a swing', () => {
   const strayed = (name: string, attack: AttackKind, heading = EAST): number => {
